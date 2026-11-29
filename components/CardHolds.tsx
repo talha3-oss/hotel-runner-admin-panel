@@ -97,6 +97,19 @@ function when(value: string | null) {
   })
 }
 
+/** Whole days between the hold dying and the guest arriving.
+ *
+ *  The gap is the whole point: the bank's 27 days run from the moment the
+ *  card was authorized, not backwards from the stay, so a booking taken
+ *  far enough ahead has no hold left by the time anybody could use it.
+ *  "Lapses before arrival" said that it happens; this says by how much,
+ *  which is the difference between a note and a problem. */
+const gapDays = (expires: string | null, checkIn: string) => {
+  if (!expires || !checkIn) return null
+  const d = Math.floor((Date.parse(`${checkIn}T00:00:00`) - Date.parse(expires)) / 86400000)
+  return Number.isFinite(d) && d > 0 ? d : null
+}
+
 const day = (value: string | null) =>
   !value ? '—' : new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 
@@ -352,7 +365,13 @@ export default function CardHolds() {
                 <th className="px-4 py-3 text-right">Held</th>
                 <th className="px-4 py-3">If cancelled now</th>
                 <th className="px-4 py-3">No-show at</th>
-                <th className="px-4 py-3">Hold lasts until</th>
+                {/* One header for two meanings. A live row's date is
+                    when the bank stops honouring the authorization; a
+                    settled one's is when it was closed. The header used
+                    to say "Hold lasts until" over both, which read as a
+                    hold still running on a booking that had none. The
+                    line under each figure says which it is. */}
+                <th className="px-4 py-3">Hold</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
@@ -434,16 +453,25 @@ export default function CardHolds() {
                       {row.settled ? (
                         <span className="text-gray-500">
                           {when(row.paymentCapturedAt)}
-                          <div className="text-[11px] text-gray-400">settled</div>
+                          <div className="text-[11px] text-gray-400">settled — nothing on the card</div>
                         </span>
                       ) : (
                         <>
                           <span className={row.holdExpired || row.holdDiesFirst ? 'text-amber-700 font-medium' : 'text-gray-500'}>
                             {when(row.holdExpiresAt)}
                           </span>
+                          {!row.holdExpired && !row.holdDiesFirst && (
+                            <div className="text-[11px] text-gray-400">lasts until</div>
+                          )}
                           {row.holdExpired && <div className="text-[11px] text-amber-700">Already lapsed</div>}
                           {!row.holdExpired && row.holdDiesFirst && (
-                            <div className="text-[11px] text-amber-700">Lapses before arrival</div>
+                            <div className="text-[11px] text-amber-700">
+                              Lapses before arrival
+                              {(() => {
+                                const d = gapDays(row.holdExpiresAt, row.checkIn)
+                                return d ? ` — ${d} day${d === 1 ? '' : 's'} short` : ''
+                              })()}
+                            </div>
                           )}
                         </>
                       )}
