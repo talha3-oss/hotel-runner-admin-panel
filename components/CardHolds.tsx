@@ -260,8 +260,8 @@ export default function CardHolds() {
   const currency = rows[0]?.paymentCurrency || ''
 
   const CHIPS = [
-    ['live', 'On cards now', live.length],
-    ['settled', 'Already dealt with', closed.length],
+    ['live', 'On hold now', live.length],
+    ['settled', 'Settled', closed.length],
     ['all', 'All', rows.length],
   ] as const
 
@@ -277,9 +277,9 @@ export default function CardHolds() {
             held amount put on the card with the rest in cash (press <em>Take payment</em>); they pay
             some other way entirely (press <em>Release</em>); they cancel (press <em>Charge</em> for
             what the terms say, and the rest is released with it); or they never arrive and the night
-            audit closes it. A card can never be charged above the hold. Once a hold is dealt with it
+            audit closes it. A card can never be charged above the hold. Once a hold is closed it
             leaves this list — the money is off the card and the buttons would do nothing — and moves
-            to <em>Already dealt with</em>, where you can check what was done.
+            to <em>Settled</em>, where you can check what was done.
             {live.length > 0 && <> <strong>{held.toFixed(3)} {currency}</strong> held across {live.length} booking{live.length === 1 ? '' : 's'}.</>}
           </p>
         </div>
@@ -380,7 +380,7 @@ export default function CardHolds() {
                   {needle
                     ? `Nothing matching “${query.trim()}”.`
                     : view === 'settled'
-                      ? 'No holds have been dealt with in the last ninety days.'
+                      ? 'No holds have been settled in the last ninety days.'
                       : view === 'live'
                         ? 'No cards are being held just now.'
                         : 'Nothing here.'}
@@ -446,7 +446,7 @@ export default function CardHolds() {
                       {row.settled ? (
                         <span className="text-gray-500">
                           {when(row.paymentCapturedAt)}
-                          <div className="text-[11px] text-gray-400">dealt with</div>
+                          <div className="text-[11px] text-gray-400">settled</div>
                         </span>
                       ) : (
                         <>
