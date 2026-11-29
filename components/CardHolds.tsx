@@ -50,7 +50,10 @@ interface Quote {
 }
 
 interface Hold {
-  id: number
+  /** A cuid. `Booking.id` is a String, and typing it as a number here is
+   *  what sent every button's request to a route that parsed it back to
+   *  NaN. */
+  id: string
   bookingRef: string
   /** What the stay comes to. The hold is only the first night of it. */
   total: number | null
@@ -101,7 +104,7 @@ export default function CardHolds() {
   const [rows, setRows] = useState<Hold[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState<number | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [query, setQuery] = useState('')
   const [auditing, setAuditing] = useState(false)
