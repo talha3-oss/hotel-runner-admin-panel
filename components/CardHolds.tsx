@@ -124,6 +124,11 @@ export default function CardHolds() {
   const [desk, setDesk] = useState<Hold | null>(null)
   const [deskCard, setDeskCard] = useState('')
   const [deskCash, setDeskCash] = useState('')
+  /** Which door the form was opened by. 'card' lets the clerk split the
+   *  bill between the card and their hand; 'hand' is the guest paying the
+   *  lot in cash, where the card is locked at nothing and the hold simply
+   *  goes back. Same call underneath -- only what can be typed differs. */
+  const [deskMode, setDeskMode] = useState<'card' | 'hand'>('card')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -199,16 +204,17 @@ export default function CardHolds() {
    *  in: the whole hold on the card, the rest of the bill in cash. That
    *  is what a guest asking for this almost always means, and a clerk who
    *  agrees presses one button. */
-  const openDesk = (row: Hold) => {
+  const openDesk = (row: Hold, mode: 'card' | 'hand' = 'card') => {
     const bill = Number(row.total) || 0
-    // Nothing can go on a card the bank has let go. Those rows open with
-    // the card at zero and only the by-hand figure to fill in -- the guest
-    // paid after the hold was closed, and the bill still has to be
-    // written down.
-    const held = row.settled ? 0 : (Number(row.paymentAuthAmount) || 0)
+    // Nothing can go on a card the bank has let go, and nothing goes on
+    // one the guest is not using. Both open with the card at zero and only
+    // the by-hand figure to fill in.
+    const locked = row.settled || mode === 'hand'
+    const held = locked ? 0 : (Number(row.paymentAuthAmount) || 0)
     const already = row.settled ? Number(row.paymentAmount) || 0 : 0
     const card = bill > 0 ? Math.min(held, bill) : held
     setDesk(row)
+    setDeskMode(mode)
     setDeskCard(String(card))
     setDeskCash(String(Math.max(0, Math.round((bill - card - already) * 1000) / 1000)))
     setMsg(null)
@@ -278,13 +284,12 @@ export default function CardHolds() {
           <p className="text-xs text-gray-500 mt-0.5">
             Every Pay at Hotel booking that has not arrived yet. <strong>Nothing has been charged.</strong>{' '}
             The first night is reserved on the guest&rsquo;s card — it comes off what they can spend, but
-            no money has moved — and it sits there until the desk closes it. They arrive and want the
-            held amount put on the card with the rest in cash (press <em>Take payment</em>); they pay the
-            whole bill by hand — still <em>Take payment</em>, with <strong>0</strong> on the card, so the
-            stay is recorded as paid and the hold goes back; they cancel (press <em>Charge</em> for
-            what the terms say, and the rest is released with it); or they never arrive and the night
-            audit closes it. <em>Release</em> is only for a booking that owes nothing at all — it hands
-            the hold back <strong>without</strong> marking the stay paid.
+            no money has moved — and it sits there until the desk closes it. They arrive and pay the
+            whole bill in cash (press <em>Pay &amp; Release</em> — the hold goes straight back and the
+            stay is marked paid); they want the held amount on the card and the rest in cash
+            (press <em>Take payment</em>); they cancel (press <em>Charge</em> for what the terms say, and
+            the rest is released with it — type <strong>0</strong> and nothing is taken at all); or they
+            never arrive and the night audit closes it.
             A card can never be charged above the hold. Once a hold is closed it
             leaves this list — the money is off the card and the buttons would do nothing — and moves
             to <em>Settled</em>, where you can check what was done.
@@ -500,12 +505,17 @@ export default function CardHolds() {
                         >
                           Take payment
                         </button>
+                        {/* The common arrival: the guest settles the whole
+                            bill in cash, so nothing goes on the card and
+                            the hold goes straight back. One press, and the
+                            stay comes out paid -- it used to be a Release
+                            here and a second trip to Settled afterwards. */}
                         <button
-                          onClick={() => settle(row, 'release')}
+                          onClick={() => openDesk(row, 'hand')}
                           disabled={busy !== null}
-                          className="px-3 py-1.5 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                          className="px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-white border border-emerald-600 rounded-lg hover:bg-emerald-50 disabled:opacity-50"
                         >
-                          {busy === row.id ? '…' : 'Release'}
+                          {busy === row.id ? '…' : 'Pay & Release'}
                         </button>
                         <button
                           onClick={() => settle(row, 'charge')}
@@ -533,7 +543,12 @@ export default function CardHolds() {
           before it is sent rather than after. */}
       {desk && (() => {
         const holdGone = desk.settled
-        const held = holdGone ? 0 : (Number(desk.paymentAuthAmount) || 0)
+        const byHand = !holdGone && deskMode === 'hand'
+        // What the bank is actually holding, which is what goes back.
+        const theHold = holdGone ? 0 : (Number(desk.paymentAuthAmount) || 0)
+        // What may go on the card. Nothing, where the hold is closed or
+        // the guest is paying by hand.
+        const held = holdGone || byHand ? 0 : theHold
         const already = holdGone ? Number(desk.paymentAmount) || 0 : 0
         const bill = Number(desk.total) || 0
         const cur = desk.paymentCurrency || ''
@@ -550,7 +565,7 @@ export default function CardHolds() {
             <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-4" onClick={e => e.stopPropagation()}>
               <div>
                 <h3 className="text-base font-semibold text-gray-900">
-                  {holdGone ? 'Record payment' : 'Take payment'} — {desk.bookingRef}
+                  {holdGone ? 'Record payment' : byHand ? 'Pay & Release' : 'Take payment'} — {desk.bookingRef}
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">{desk.guest}{desk.hotel ? ` · ${desk.hotel}` : ''}</p>
               </div>
@@ -567,13 +582,21 @@ export default function CardHolds() {
                       what the guest handed over — the booking is marked paid once the bill is covered.
                     </p>
                   </>
+                ) : byHand ? (
+                  <>
+                    <div className="flex justify-between"><span className="text-gray-600">Held on the card</span><span className="font-semibold text-gray-900">{theHold} {cur}</span></div>
+                    <p className="text-[11px] text-gray-400 pt-1">
+                      Nothing goes on the card. The whole {theHold} {cur} hold is released back to the
+                      guest the moment you confirm, and the booking is marked paid once the bill is
+                      covered. Use <em>Take payment</em> instead if part of it is going on the card.
+                    </p>
+                  </>
                 ) : (
                   <>
                     <div className="flex justify-between"><span className="text-gray-600">Held on the card</span><span className="font-semibold text-gray-900">{held} {cur}</span></div>
                     <p className="text-[11px] text-gray-400 pt-1">
                       The hold is the first night. The card cannot be charged above it — anything more has
-                      to come in by cash or another card at the desk. Put <strong>0</strong> on the card if
-                      they are paying the whole bill by hand; the hold is released either way.
+                      to come in by cash or another card at the desk.
                     </p>
                   </>
                 )}
@@ -585,13 +608,15 @@ export default function CardHolds() {
                   <input
                     type="number" step="0.001" min="0" max={held}
                     value={deskCard}
-                    disabled={holdGone}
+                    disabled={holdGone || byHand}
                     onChange={e => setDeskCard(e.target.value)}
                     className={`mt-1 w-full text-sm px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 disabled:bg-gray-100 disabled:text-gray-400 ${cardOk ? 'border-gray-300 focus:ring-primary-500' : 'border-red-400 focus:ring-red-400'}`}
                   />
                   {holdGone
                     ? <span className="text-[11px] text-gray-400">The hold is closed.</span>
-                    : !cardOk && <span className="text-[11px] text-red-600">At most {held} {cur}.</span>}
+                    : byHand
+                      ? <span className="text-[11px] text-gray-400">Paying by hand.</span>
+                      : !cardOk && <span className="text-[11px] text-red-600">At most {held} {cur}.</span>}
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-gray-700">Cash or other</span>
@@ -611,7 +636,12 @@ export default function CardHolds() {
                   : over > 0
                     ? <>That is {over} {cur} more than the bill. The booking will be marked <strong>paid</strong>.</>
                     : <>The bill is covered. The booking will be marked <strong>paid</strong>.</>}
-                {!holdGone && card < held && (
+                {byHand && theHold > 0 && (
+                  <div className="mt-1 text-[11px]">
+                    The hold of {theHold} {cur} is released back to the guest at the same moment.
+                  </div>
+                )}
+                {!holdGone && !byHand && card < held && (
                   <div className="mt-1 text-[11px]">
                     The {Math.round((held - card) * 1000) / 1000} {cur} not charged is released back to the guest at the same moment.
                   </div>
@@ -633,16 +663,18 @@ export default function CardHolds() {
                       : `Record ${cash} ${cur} taken by hand from ${row.guest || row.bookingRef}?\n\n`
                         + (holdGone
                           ? 'Nothing goes on the card — the hold is already closed.'
-                          : 'Nothing goes on the card. The hold is released back to the guest.')
+                          : `Nothing goes on the card. The hold of ${theHold} ${cur} is released back to the guest.`)
                     if (!confirm(words)) return
                     closeDesk()
                     void settle(row, 'collect', cash, card)
                   }}
                   className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  {holdGone || !(card > 0)
-                    ? `Record ${Number.isFinite(cash) ? cash : 0} ${cur} taken by hand`
-                    : `Take ${card} ${cur} on the card`}
+                  {card > 0
+                    ? `Take ${card} ${cur} on the card`
+                    : byHand
+                      ? `Take ${Number.isFinite(cash) ? cash : 0} ${cur} and release the hold`
+                      : `Record ${Number.isFinite(cash) ? cash : 0} ${cur} taken by hand`}
                 </button>
               </div>
             </div>
