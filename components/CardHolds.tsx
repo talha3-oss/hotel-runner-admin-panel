@@ -79,6 +79,14 @@ interface Hold {
    *  any Pay at Hotel booking made more than `holdDays` before arrival,
    *  which on this site is most of them in high season. */
   holdDiesFirst: boolean
+  /** Already closed. The money is no longer on the card and no button on
+   *  this row can do anything, so it is kept out of the working list --
+   *  but kept, because somebody has to be able to check what they just
+   *  did without opening the payment log. */
+  settled: boolean
+  settledAs: 'charged' | 'released' | null
+  paymentAmount: number | null
+  paymentCapturedAt: string | null
 }
 
 function when(value: string | null) {
@@ -108,6 +116,7 @@ export default function CardHolds() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [query, setQuery] = useState('')
   const [auditing, setAuditing] = useState(false)
+  const [view, setView] = useState<'live' | 'settled' | 'all'>('live')
   /** The row whose payment is being taken at the desk, if any. Its own
    *  form rather than a chain of prompt boxes: this is the thing the desk
    *  does every day, and it needs the bill, the hold and what is left
@@ -120,7 +129,9 @@ export default function CardHolds() {
     setLoading(true)
     try {
       const token = localStorage.getItem('adminToken') || ''
-      const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/holds`, {
+      // Both lists in one call, split below. Two calls would mean the
+      // counts on the chips could disagree with the rows under them.
+      const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/holds?view=all`, {
         headers: { Authorization: `Bearer ${token}` },
       }).then(r => r.json())
       if (res.success) { setRows(res.rows || []); setError('') }
@@ -232,15 +243,27 @@ export default function CardHolds() {
   }
 
   const needle = query.trim().toLowerCase()
-  const shown = rows.filter(r =>
+  const live = rows.filter(r => !r.settled)
+  const closed = rows.filter(r => r.settled)
+  const inView = view === 'live' ? live : view === 'settled' ? closed : rows
+  const shown = inView.filter(r =>
     !needle
     || [r.bookingRef, r.guest, r.email, r.paymentRef, r.paymentMerchantRef, r.hotel]
       .some(v => String(v || '').toLowerCase().includes(needle))
   )
 
-  const dying = rows.filter(r => r.holdExpired || r.holdDiesFirst)
-  const held = rows.reduce((s, r) => s + (Number(r.paymentAuthAmount) || 0), 0)
+  // Only live holds, for both of these. A lapsed authorization on a
+  // booking that was dealt with last week is not a warning, and money
+  // nobody is holding any more should not be counted as held.
+  const dying = live.filter(r => r.holdExpired || r.holdDiesFirst)
+  const held = live.reduce((s, r) => s + (Number(r.paymentAuthAmount) || 0), 0)
   const currency = rows[0]?.paymentCurrency || ''
+
+  const CHIPS = [
+    ['live', 'On cards now', live.length],
+    ['settled', 'Already dealt with', closed.length],
+    ['all', 'All', rows.length],
+  ] as const
 
   return (
     <div className="space-y-4">
@@ -254,8 +277,10 @@ export default function CardHolds() {
             held amount put on the card with the rest in cash (press <em>Take payment</em>); they pay
             some other way entirely (press <em>Release</em>); they cancel (press <em>Charge</em> for
             what the terms say, and the rest is released with it); or they never arrive and the night
-            audit closes it. A card can never be charged above the hold.
-            {rows.length > 0 && <> <strong>{held.toFixed(3)} {currency}</strong> held across {rows.length} booking{rows.length === 1 ? '' : 's'}.</>}
+            audit closes it. A card can never be charged above the hold. Once a hold is dealt with it
+            leaves this list — the money is off the card and the buttons would do nothing — and moves
+            to <em>Already dealt with</em>, where you can check what was done.
+            {live.length > 0 && <> <strong>{held.toFixed(3)} {currency}</strong> held across {live.length} booking{live.length === 1 ? '' : 's'}.</>}
           </p>
         </div>
         <button
@@ -304,7 +329,22 @@ export default function CardHolds() {
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-3">
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-3 space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {CHIPS.map(([key, label, count]) => (
+            <button
+              key={key}
+              onClick={() => setView(key)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-full border ${
+                view === key
+                  ? 'bg-primary-600 text-white border-primary-600'
+                  : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+              }`}
+            >
+              {label} <span className={view === key ? 'opacity-80' : 'text-gray-400'}>{count}</span>
+            </button>
+          ))}
+        </div>
         <div className="relative">
           <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -337,9 +377,13 @@ export default function CardHolds() {
               )}
               {!loading && shown.length === 0 && (
                 <tr><td colSpan={8} className="px-4 py-10 text-center text-gray-400">
-                  {rows.length === 0
-                    ? 'No cards are being held just now.'
-                    : `Nothing matching “${query.trim()}”.`}
+                  {needle
+                    ? `Nothing matching “${query.trim()}”.`
+                    : view === 'settled'
+                      ? 'No holds have been dealt with in the last ninety days.'
+                      : view === 'live'
+                        ? 'No cards are being held just now.'
+                        : 'Nothing here.'}
                 </td></tr>
               )}
               {!loading && shown.map(row => {
@@ -362,33 +406,67 @@ export default function CardHolds() {
                       {row.total == null ? '—' : `${row.total} ${currency}`}
                       <div className="text-[11px] text-gray-400">due at the desk</div>
                     </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap font-semibold text-gray-900">
+                    <td className={`px-4 py-3 text-right whitespace-nowrap font-semibold ${row.settled ? 'text-gray-400' : 'text-gray-900'}`}>
                       {row.paymentAuthAmount} {currency}
-                      <div className="text-[11px] font-normal text-gray-400">held, not charged</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${colour}`}>
-                        {label}
-                      </span>
-                      <div className="text-xs text-gray-500 mt-0.5">
-                        {row.quote.charge > 0
-                          ? `${row.quote.charge} ${currency} kept, ${row.quote.release} ${currency} back`
-                          : 'Nothing kept'}
+                      <div className="text-[11px] font-normal text-gray-400">
+                        {row.settled ? 'was held' : 'held, not charged'}
                       </div>
                     </td>
+                    <td className="px-4 py-3">
+                      {row.settled ? (
+                        <>
+                          <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
+                            row.settledAs === 'charged' ? 'bg-gray-200 text-gray-800' : 'bg-green-100 text-green-800'
+                          }`}>
+                            {row.settledAs === 'charged' ? 'Charged' : 'Released'}
+                          </span>
+                          <div className="text-xs text-gray-500 mt-0.5">
+                            {row.settledAs === 'charged'
+                              ? `${row.paymentAmount} ${currency} taken`
+                              : 'Nothing taken — the card is free'}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${colour}`}>
+                            {label}
+                          </span>
+                          <div className="text-xs text-gray-500 mt-0.5">
+                            {row.quote.charge > 0
+                              ? `${row.quote.charge} ${currency} kept, ${row.quote.release} ${currency} back`
+                              : 'Nothing kept'}
+                          </div>
+                        </>
+                      )}
+                    </td>
                     <td className="px-4 py-3 whitespace-nowrap text-xs text-gray-500">
-                      {when(row.quote.deadlines.noShow)}
+                      {row.settled ? '—' : when(row.quote.deadlines.noShow)}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-xs">
-                      <span className={row.holdExpired || row.holdDiesFirst ? 'text-amber-700 font-medium' : 'text-gray-500'}>
-                        {when(row.holdExpiresAt)}
-                      </span>
-                      {row.holdExpired && <div className="text-[11px] text-amber-700">Already lapsed</div>}
-                      {!row.holdExpired && row.holdDiesFirst && (
-                        <div className="text-[11px] text-amber-700">Lapses before arrival</div>
+                      {row.settled ? (
+                        <span className="text-gray-500">
+                          {when(row.paymentCapturedAt)}
+                          <div className="text-[11px] text-gray-400">dealt with</div>
+                        </span>
+                      ) : (
+                        <>
+                          <span className={row.holdExpired || row.holdDiesFirst ? 'text-amber-700 font-medium' : 'text-gray-500'}>
+                            {when(row.holdExpiresAt)}
+                          </span>
+                          {row.holdExpired && <div className="text-[11px] text-amber-700">Already lapsed</div>}
+                          {!row.holdExpired && row.holdDiesFirst && (
+                            <div className="text-[11px] text-amber-700">Lapses before arrival</div>
+                          )}
+                        </>
                       )}
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
+                      {/* No buttons on a settled row. There is nothing on
+                          the card for them to act on, and the bank would
+                          refuse all three. */}
+                      {row.settled ? (
+                        <span className="text-xs text-gray-400">Nothing left to do</span>
+                      ) : (
                       <div className="inline-flex gap-2">
                         <button
                           onClick={() => openDesk(row)}
@@ -412,6 +490,7 @@ export default function CardHolds() {
                           Charge
                         </button>
                       </div>
+                      )}
                     </td>
                   </tr>
                 )
