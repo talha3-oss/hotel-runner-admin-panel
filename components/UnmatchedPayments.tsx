@@ -173,7 +173,9 @@ export default function UnmatchedPayments() {
           <p className="text-sm font-semibold text-gray-900">Money the bank has taken</p>
           <p className="text-xs text-gray-500 mt-0.5">
             Read straight from the bank, not from our own records — so a payment nobody here knows
-            about still shows. Anything with no booking against it is found on its own, but nothing
+            about still shows — and one payment can appear twice, because a hold and the charge that
+            closes it are two rows at the bank, each with its own transaction number. The figure
+            under each says which. Anything with no booking against it is found on its own, but nothing
             is given back until somebody presses Return.
           </p>
         </div>
