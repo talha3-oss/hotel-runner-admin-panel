@@ -531,6 +531,11 @@ export default function CardHolds() {
         const takenNow = (cardOk ? card : 0) + (cashOk ? cash : 0)
         const left = Math.max(0, Math.round((bill - already - takenNow) * 1000) / 1000)
         const over = Math.round((already + takenNow - bill) * 1000) / 1000
+        // More than the stay comes to. Short is allowed -- a guest can pay
+        // half now and the rest on the way out -- but over is a typo, and
+        // taking a guest's money for a bill that does not exist is not
+        // something to let through on a green panel saying "paid".
+        const tooMuch = bill > 0 && over > 0.0005
 
         return (
           <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={closeDesk}>
@@ -596,17 +601,29 @@ export default function CardHolds() {
                     type="number" step="0.001" min="0"
                     value={deskCash}
                     onChange={e => setDeskCash(e.target.value)}
-                    className={`mt-1 w-full text-sm px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${cashOk ? 'border-gray-300 focus:ring-primary-500' : 'border-red-400 focus:ring-red-400'}`}
+                    className={`mt-1 w-full text-sm px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${cashOk && !tooMuch ? 'border-gray-300 focus:ring-primary-500' : 'border-red-400 focus:ring-red-400'}`}
                   />
-                  <span className="text-[11px] text-gray-400">Taken by hand. Never sent to the bank.</span>
+                  <span className={`text-[11px] ${tooMuch ? 'text-red-600' : 'text-gray-400'}`}>
+                    {tooMuch ? 'More than the bill.' : 'Taken by hand. Never sent to the bank.'}
+                  </span>
                 </label>
               </div>
 
-              <div className={`rounded-lg px-3 py-2 text-sm ${left > 0 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>
-                {left > 0
-                  ? <>{left} {cur} would still be unpaid. The booking stays <strong>pending</strong> until it is settled.</>
-                  : over > 0
-                    ? <>That is {over} {cur} more than the bill. The booking will be marked <strong>paid</strong>.</>
+              <div className={`rounded-lg px-3 py-2 text-sm ${
+                tooMuch
+                  ? 'bg-red-50 text-red-800 border border-red-200'
+                  : left > 0
+                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+              }`}>
+                {tooMuch
+                  ? <>
+                      That is <strong>{over} {cur} more than the bill</strong> of {bill} {cur}.
+                      Bring it down to {Math.max(0, Math.round((bill - already) * 1000) / 1000)} {cur} or less
+                      before this can be sent.
+                    </>
+                  : left > 0
+                    ? <>{left} {cur} would still be unpaid. The booking stays <strong>pending</strong> until it is settled.</>
                     : <>The bill is covered. The booking will be marked <strong>paid</strong>.</>}
                 {byHand && theHold > 0 && (
                   <div className="mt-1 text-[11px]">
@@ -637,7 +654,7 @@ export default function CardHolds() {
                     irreversible part is said here and the button names
                     the figure it is about to send. */}
                 <button
-                  disabled={!cardOk || !cashOk || busy !== null}
+                  disabled={!cardOk || !cashOk || tooMuch || busy !== null}
                   onClick={() => {
                     const row = desk
                     closeDesk()
