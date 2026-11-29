@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowPathIcon, MagnifyingGlassIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline'
+import ConfirmDialog from './ConfirmDialog'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
 
@@ -129,6 +130,11 @@ export default function CardHolds() {
    *  lot in cash, where the card is locked at nothing and the hold simply
    *  goes back. Same call underneath -- only what can be typed differs. */
   const [deskMode, setDeskMode] = useState<'card' | 'hand'>('card')
+  /** The row whose cancellation fee is being agreed, and whether the
+   *  night audit has been asked for. Both were browser boxes; on a screen
+   *  about money an unstyled alert reads like a fault, not a question. */
+  const [charging, setCharging] = useState<Hold | null>(null)
+  const [auditAsk, setAuditAsk] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -150,39 +156,9 @@ export default function CardHolds() {
 
   useEffect(() => { load() }, [load])
 
-  /** Release the whole hold, or take part of it. The amount is confirmed
-   *  in words before anything is sent, because neither can be undone from
-   *  here -- a released hold cannot be re-taken, and a charge comes back
-   *  only as a refund. */
-  const settle = async (row: Hold, action: 'charge' | 'release' | 'collect', cash = 0, card: number | null = null) => {
-    const held = Number(row.paymentAuthAmount) || 0
-    const currency = row.paymentCurrency || ''
-    let amount: number | null = null
-
-    if (action === 'collect') {
-      // Already agreed in the form; nothing more to ask.
-      amount = card
-    } else if (action === 'charge') {
-      const typed = prompt(
-        `Charge how much of the hold on ${row.bookingRef}?\n\n`
-        + `Held: ${held} ${currency}\n`
-        + `The cancellation terms say ${row.quote.charge} ${currency} (${row.quote.percent}% of the first night).\n\n`
-        + 'Anything not charged is released back to the guest at the same time.',
-        String(row.quote.charge)
-      )
-      if (typed == null) return
-      amount = Number(typed)
-      if (!Number.isFinite(amount) || amount < 0) { setMsg({ ok: false, text: 'That is not an amount.' }); return }
-      if (amount > held) { setMsg({ ok: false, text: `The bank is only holding ${held} ${currency}.` }); return }
-      if (!confirm(`Charge ${amount} ${currency} to ${row.guest || row.bookingRef}?\n\nThis cannot be undone from here.`)) return
-    } else {
-      if (!confirm(
-        `Release the hold of ${held} ${currency} on ${row.bookingRef}?\n\n`
-        + 'The guest gets their available balance back. A released hold cannot be re-taken — '
-        + 'the guest would have to pay again.'
-      )) return
-    }
-
+  /** Send it. Nothing here asks anything -- whichever dialog opened this
+   *  has already put the figures in front of a person and been agreed. */
+  const settle = async (row: Hold, action: 'charge' | 'release' | 'collect', cash = 0, amount: number | null = null) => {
     setBusy(row.id); setMsg(null)
     try {
       const token = localStorage.getItem('adminToken') || ''
@@ -225,11 +201,7 @@ export default function CardHolds() {
   /** The night audit, by hand. It runs on its own every quarter of an
    *  hour; this is for when somebody wants to see it happen. */
   const runAudit = async () => {
-    if (!confirm(
-      'Run the night audit now?\n\n'
-      + 'Every Pay at Hotel booking past its audit hour whose guest has not checked in will be '
-      + 'cancelled and charged for the first night.'
-    )) return
+    setAuditAsk(false)
     setAuditing(true); setMsg(null)
     try {
       const token = localStorage.getItem('adminToken') || ''
@@ -305,7 +277,7 @@ export default function CardHolds() {
           Refresh
         </button>
         <button
-          onClick={runAudit}
+          onClick={() => setAuditAsk(true)}
           disabled={auditing || busy !== null}
           className="px-4 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
         >
@@ -518,7 +490,7 @@ export default function CardHolds() {
                           {busy === row.id ? '…' : 'Pay & Release'}
                         </button>
                         <button
-                          onClick={() => settle(row, 'charge')}
+                          onClick={() => setCharging(row)}
                           disabled={busy !== null}
                           className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50"
                         >
@@ -648,23 +620,26 @@ export default function CardHolds() {
                 )}
               </div>
 
+              <p className="text-[11px] text-gray-400">
+                {card > 0
+                  ? 'A card charge cannot be undone from here — it comes back only as a refund.'
+                  : holdGone
+                    ? 'Nothing goes on the card; this only records what was taken by hand.'
+                    : 'Nothing goes on the card. A released hold cannot be re-taken.'}
+              </p>
+
               <div className="flex justify-end gap-2 pt-1">
                 <button onClick={closeDesk} className="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
                   Cancel
                 </button>
+                {/* This form is the asking. A second box on top of it
+                    would be one dialog confirming another, so the
+                    irreversible part is said here and the button names
+                    the figure it is about to send. */}
                 <button
                   disabled={!cardOk || !cashOk || busy !== null}
                   onClick={() => {
                     const row = desk
-                    const words = card > 0
-                      ? `Charge ${card} ${cur} to ${row.guest || row.bookingRef}?\n\n`
-                        + (cash > 0 ? `${cash} ${cur} is recorded as taken by hand.\n` : '')
-                        + 'A card charge cannot be undone from here — it comes back only as a refund.'
-                      : `Record ${cash} ${cur} taken by hand from ${row.guest || row.bookingRef}?\n\n`
-                        + (holdGone
-                          ? 'Nothing goes on the card — the hold is already closed.'
-                          : `Nothing goes on the card. The hold of ${theHold} ${cur} is released back to the guest.`)
-                    if (!confirm(words)) return
                     closeDesk()
                     void settle(row, 'collect', cash, card)
                   }}
@@ -681,6 +656,59 @@ export default function CardHolds() {
           </div>
         )
       })()}
+
+      {/* The cancellation fee. One figure, already worked out by the
+          server for this minute, and the clerk may type it down but
+          never up past what the bank is holding. */}
+      <ConfirmDialog
+        open={charging !== null}
+        tone="danger"
+        title={`Charge the hold on ${charging?.bookingRef ?? ''}?`}
+        lines={charging ? [
+          `${charging.guest}${charging.hotel ? ` · ${charging.hotel}` : ''}`,
+          <>
+            The bank is holding <strong>{charging.paymentAuthAmount} {charging.paymentCurrency}</strong>.
+            {' '}The cancellation terms say <strong>{charging.quote.charge} {charging.paymentCurrency}</strong>
+            {' '}({charging.quote.percent}% of the first night).
+          </>,
+        ] : []}
+        amount={charging ? {
+          label: 'Charge',
+          initial: String(charging.quote.charge),
+          max: Number(charging.paymentAuthAmount) || 0,
+          suffix: charging.paymentCurrency || '',
+          hint: 'Anything not charged is released back to the guest at the same time.',
+        } : undefined}
+        warning="This is money taken for a stay that did not happen. The booking is not marked paid, and a charge comes back only as a refund."
+        confirmLabel="Charge it"
+        cancelLabel="Leave the hold alone"
+        busy={busy !== null}
+        onCancel={() => setCharging(null)}
+        onConfirm={(value) => {
+          const row = charging
+          setCharging(null)
+          if (row) void settle(row, 'charge', 0, Number(value))
+        }}
+      />
+
+      {/* The night audit by hand. It runs on its own anyway, so this is
+          only ever "a moment sooner" -- but it cancels bookings, so it
+          is asked for rather than assumed. */}
+      <ConfirmDialog
+        open={auditAsk}
+        tone="danger"
+        title="Run the night audit now?"
+        lines={[
+          'Every Pay at Hotel booking past its audit hour whose guest has not checked in is cancelled and charged for the first night.',
+          'It never touches a booking whose hour has not passed, and never touches a prepaid one.',
+        ]}
+        warning="Guests are emailed that their booking is cancelled."
+        confirmLabel="Run it now"
+        cancelLabel="Not now"
+        busy={auditing}
+        onCancel={() => setAuditAsk(false)}
+        onConfirm={() => { void runAudit() }}
+      />
     </div>
   )
 }

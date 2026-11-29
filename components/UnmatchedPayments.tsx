@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowPathIcon, ExclamationTriangleIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline'
+import ConfirmDialog from './ConfirmDialog'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
 
@@ -70,6 +71,10 @@ export default function UnmatchedPayments() {
   const [hours, setHours] = useState(48)
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  /** The payment whose return is being agreed. In the page rather than a
+   *  browser box: this is the screen where money goes back to a guest,
+   *  and an unstyled alert reads like a fault rather than a question. */
+  const [returning, setReturning] = useState<Row | null>(null)
   const [view, setView] = useState<View>('attention')
   const [query, setQuery] = useState('')
 
@@ -93,13 +98,7 @@ export default function UnmatchedPayments() {
   /** Give one payment back now. The sweep would get to it on its own;
    *  this is for when somebody is standing there. */
   const giveBack = async (row: Row) => {
-    if (!confirm(
-      `Return ${row.amount} ${row.currency} to the guest?\n\n`
-      + `Transaction ${row.transactionId}\n`
-      + `Reference ${row.reference || '—'}\n\n`
-      + 'This sends the money back at the bank and cannot be undone.'
-    )) return
-
+    setReturning(null)
     setBusy(row.transactionId); setMsg(null)
     try {
       const token = localStorage.getItem('adminToken') || ''
@@ -351,7 +350,7 @@ export default function UnmatchedPayments() {
                     <td className="px-4 py-3 text-right">
                       {orphan && !row.waiting && (
                         <button
-                          onClick={() => giveBack(row)}
+                          onClick={() => setReturning(row)}
                           disabled={busy !== null}
                           className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 whitespace-nowrap"
                         >
@@ -366,6 +365,25 @@ export default function UnmatchedPayments() {
           </table>
         </div>
       </div>
+
+      {/* Giving one payment back. The transaction and the reference are
+          shown because they are the only way to tell two payments of the
+          same amount apart, and this cannot be taken back. */}
+      <ConfirmDialog
+        open={returning !== null}
+        tone="danger"
+        title={`Return ${returning?.amount ?? ''} ${returning?.currency ?? ''} to the guest?`}
+        lines={returning ? [
+          <>Transaction <span className="font-mono text-xs">{returning.transactionId}</span></>,
+          <>Reference <span className="font-mono text-xs">{returning.reference || '—'}</span></>,
+        ] : []}
+        warning="This sends the money back at the bank and cannot be undone."
+        confirmLabel="Return it"
+        cancelLabel="Leave it"
+        busy={busy !== null}
+        onCancel={() => setReturning(null)}
+        onConfirm={() => { if (returning) void giveBack(returning) }}
+      />
     </div>
   )
 }
