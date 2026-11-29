@@ -12,14 +12,27 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
 // available balance -- and nothing closes it except this screen or the
 // night audit.
 //
-// Two things can be done with one, and both are here because the desk is
-// the only place that knows which:
+// Three things can be done with one, and all three are here because the
+// desk is the only place that knows which:
 //
-//   Release   the guest paid at the desk, or the booking is off and the
-//             terms charge nothing. The whole hold goes back.
-//   Charge    the terms say something is kept. Whatever is not taken is
-//             released in the same breath, so a half-night fee does not
-//             leave the other half on the card until it expires.
+//   Take payment  the guest is standing there and says "put the held
+//                 amount on the card, I will pay the rest in cash". The
+//                 hold is captured towards their bill, the cash is
+//                 recorded beside it, and the booking is marked paid once
+//                 the two cover the total.
+//   Release       the guest paid by some other means entirely, or the
+//                 booking is off and the terms charge nothing. The whole
+//                 hold goes back.
+//   Charge        the booking is cancelled and the terms say something is
+//                 kept. Whatever is not taken is released in the same
+//                 breath, so a half-night fee does not leave the other
+//                 half on the card until it expires.
+//
+// One limit runs under all of it: **a card can never be charged more than
+// the hold.** The hold is the first night; a guest whose bill is four
+// nights cannot settle the whole of it against this authorization, and
+// the rest has to come in by some other means. The form says so rather
+// than letting a clerk try and be refused by the bank.
 //
 // The figure beside each row is the cancellation terms worked out by the
 // server for this minute -- the same calculation the night audit uses --
@@ -39,6 +52,9 @@ interface Quote {
 interface Hold {
   id: number
   bookingRef: string
+  /** What the stay comes to. The hold is only the first night of it. */
+  total: number | null
+  paymentStatus: string | null
   guest: string
   email: string
   hotel: string | null
@@ -89,6 +105,13 @@ export default function CardHolds() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [query, setQuery] = useState('')
   const [auditing, setAuditing] = useState(false)
+  /** The row whose payment is being taken at the desk, if any. Its own
+   *  form rather than a chain of prompt boxes: this is the thing the desk
+   *  does every day, and it needs the bill, the hold and what is left
+   *  over all visible at once. */
+  const [desk, setDesk] = useState<Hold | null>(null)
+  const [deskCard, setDeskCard] = useState('')
+  const [deskCash, setDeskCash] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -112,12 +135,15 @@ export default function CardHolds() {
    *  in words before anything is sent, because neither can be undone from
    *  here -- a released hold cannot be re-taken, and a charge comes back
    *  only as a refund. */
-  const settle = async (row: Hold, action: 'charge' | 'release') => {
+  const settle = async (row: Hold, action: 'charge' | 'release' | 'collect', cash = 0, card: number | null = null) => {
     const held = Number(row.paymentAuthAmount) || 0
     const currency = row.paymentCurrency || ''
     let amount: number | null = null
 
-    if (action === 'charge') {
+    if (action === 'collect') {
+      // Already agreed in the form; nothing more to ask.
+      amount = card
+    } else if (action === 'charge') {
       const typed = prompt(
         `Charge how much of the hold on ${row.bookingRef}?\n\n`
         + `Held: ${held} ${currency}\n`
@@ -144,7 +170,7 @@ export default function CardHolds() {
       const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/holds/${row.id}/settle`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ action, amount }),
+        body: JSON.stringify({ action, amount, cash }),
       }).then(r => r.json())
       setMsg({ ok: res.ok === true, text: res.message || (res.ok ? 'Done.' : 'The bank refused it.') })
       await load()
@@ -154,6 +180,22 @@ export default function CardHolds() {
       setBusy(null)
     }
   }
+
+  /** Open the desk form for a row, with the usual answer already filled
+   *  in: the whole hold on the card, the rest of the bill in cash. That
+   *  is what a guest asking for this almost always means, and a clerk who
+   *  agrees presses one button. */
+  const openDesk = (row: Hold) => {
+    const held = Number(row.paymentAuthAmount) || 0
+    const bill = Number(row.total) || 0
+    const card = bill > 0 ? Math.min(held, bill) : held
+    setDesk(row)
+    setDeskCard(String(card))
+    setDeskCash(String(Math.max(0, Math.round((bill - card) * 1000) / 1000)))
+    setMsg(null)
+  }
+
+  const closeDesk = () => { setDesk(null); setDeskCard(''); setDeskCash('') }
 
   /** The night audit, by hand. It runs on its own every quarter of an
    *  hour; this is for when somebody wants to see it happen. */
@@ -205,9 +247,11 @@ export default function CardHolds() {
           <p className="text-xs text-gray-500 mt-0.5">
             Every Pay at Hotel booking that has not arrived yet. <strong>Nothing has been charged.</strong>{' '}
             The first night is reserved on the guest&rsquo;s card — it comes off what they can spend, but
-            no money has moved — and it sits there until one of three things happens: they pay at the
-            desk (press <em>Release</em>), they cancel (press <em>Charge</em> for what the terms say, and
-            the rest is released with it), or they never arrive.
+            no money has moved — and it sits there until the desk closes it. They arrive and want the
+            held amount put on the card with the rest in cash (press <em>Take payment</em>); they pay
+            some other way entirely (press <em>Release</em>); they cancel (press <em>Charge</em> for
+            what the terms say, and the rest is released with it); or they never arrive and the night
+            audit closes it. A card can never be charged above the hold.
             {rows.length > 0 && <> <strong>{held.toFixed(3)} {currency}</strong> held across {rows.length} booking{rows.length === 1 ? '' : 's'}.</>}
           </p>
         </div>
@@ -276,6 +320,7 @@ export default function CardHolds() {
               <tr className="text-left text-xs font-semibold text-gray-600 uppercase tracking-wide">
                 <th className="px-4 py-3">Booking</th>
                 <th className="px-4 py-3">Arrives</th>
+                <th className="px-4 py-3 text-right">Bill</th>
                 <th className="px-4 py-3 text-right">Held</th>
                 <th className="px-4 py-3">If cancelled now</th>
                 <th className="px-4 py-3">No-show at</th>
@@ -285,10 +330,10 @@ export default function CardHolds() {
             </thead>
             <tbody className="divide-y divide-gray-50">
               {loading && (
-                <tr><td colSpan={7} className="px-4 py-10 text-center text-gray-400">Reading the holds…</td></tr>
+                <tr><td colSpan={8} className="px-4 py-10 text-center text-gray-400">Reading the holds…</td></tr>
               )}
               {!loading && shown.length === 0 && (
-                <tr><td colSpan={7} className="px-4 py-10 text-center text-gray-400">
+                <tr><td colSpan={8} className="px-4 py-10 text-center text-gray-400">
                   {rows.length === 0
                     ? 'No cards are being held just now.'
                     : `Nothing matching “${query.trim()}”.`}
@@ -309,6 +354,10 @@ export default function CardHolds() {
                       {row.checkedInAt && (
                         <div className="text-[11px] text-green-700">Checked in {when(row.checkedInAt)}</div>
                       )}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap text-gray-600">
+                      {row.total == null ? '—' : `${row.total} ${currency}`}
+                      <div className="text-[11px] text-gray-400">due at the desk</div>
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap font-semibold text-gray-900">
                       {row.paymentAuthAmount} {currency}
@@ -339,6 +388,13 @@ export default function CardHolds() {
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <div className="inline-flex gap-2">
                         <button
+                          onClick={() => openDesk(row)}
+                          disabled={busy !== null}
+                          className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          Take payment
+                        </button>
+                        <button
                           onClick={() => settle(row, 'release')}
                           disabled={busy !== null}
                           className="px-3 py-1.5 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
@@ -361,6 +417,103 @@ export default function CardHolds() {
           </table>
         </div>
       </div>
+
+      {/* Taking payment at the desk.
+          Its own form rather than a run of prompt boxes, because the clerk
+          has to see three numbers at once to answer the guest: the bill,
+          what the card can take, and what is left to find elsewhere. The
+          last of those moves as they type, so a wrong total is visible
+          before it is sent rather than after. */}
+      {desk && (() => {
+        const held = Number(desk.paymentAuthAmount) || 0
+        const bill = Number(desk.total) || 0
+        const cur = desk.paymentCurrency || ''
+        const card = Number(deskCard)
+        const cash = Number(deskCash)
+        const cardOk = Number.isFinite(card) && card >= 0 && card <= held + 0.0005
+        const cashOk = Number.isFinite(cash) && cash >= 0
+        const settled = (cardOk ? card : 0) + (cashOk ? cash : 0)
+        const left = Math.max(0, Math.round((bill - settled) * 1000) / 1000)
+        const over = Math.round((settled - bill) * 1000) / 1000
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={closeDesk}>
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-4" onClick={e => e.stopPropagation()}>
+              <div>
+                <h3 className="text-base font-semibold text-gray-900">Take payment — {desk.bookingRef}</h3>
+                <p className="text-xs text-gray-500 mt-0.5">{desk.guest}{desk.hotel ? ` · ${desk.hotel}` : ''}</p>
+              </div>
+
+              <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2 text-sm space-y-1">
+                <div className="flex justify-between"><span className="text-gray-600">Bill for the stay</span><span className="font-semibold text-gray-900">{bill} {cur}</span></div>
+                <div className="flex justify-between"><span className="text-gray-600">Held on the card</span><span className="font-semibold text-gray-900">{held} {cur}</span></div>
+                <p className="text-[11px] text-gray-400 pt-1">
+                  The hold is the first night. The card cannot be charged above it — anything more has
+                  to come in by cash or another card at the desk.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-gray-700">On the card</span>
+                  <input
+                    type="number" step="0.001" min="0" max={held}
+                    value={deskCard}
+                    onChange={e => setDeskCard(e.target.value)}
+                    className={`mt-1 w-full text-sm px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${cardOk ? 'border-gray-300 focus:ring-primary-500' : 'border-red-400 focus:ring-red-400'}`}
+                  />
+                  {!cardOk && <span className="text-[11px] text-red-600">At most {held} {cur}.</span>}
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-gray-700">Cash or other</span>
+                  <input
+                    type="number" step="0.001" min="0"
+                    value={deskCash}
+                    onChange={e => setDeskCash(e.target.value)}
+                    className={`mt-1 w-full text-sm px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${cashOk ? 'border-gray-300 focus:ring-primary-500' : 'border-red-400 focus:ring-red-400'}`}
+                  />
+                  <span className="text-[11px] text-gray-400">Taken by hand. Never sent to the bank.</span>
+                </label>
+              </div>
+
+              <div className={`rounded-lg px-3 py-2 text-sm ${left > 0 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>
+                {left > 0
+                  ? <>{left} {cur} would still be unpaid. The booking stays <strong>pending</strong> until it is settled.</>
+                  : over > 0
+                    ? <>That is {over} {cur} more than the bill. The booking will be marked <strong>paid</strong>.</>
+                    : <>The bill is covered. The booking will be marked <strong>paid</strong>.</>}
+                {card < held && (
+                  <div className="mt-1 text-[11px]">
+                    The {Math.round((held - card) * 1000) / 1000} {cur} not charged is released back to the guest at the same moment.
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button onClick={closeDesk} className="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                  Cancel
+                </button>
+                <button
+                  disabled={!cardOk || !cashOk || busy !== null}
+                  onClick={() => {
+                    const row = desk
+                    if (!confirm(
+                      `Charge ${card} ${cur} to ${row.guest || row.bookingRef}?\n\n`
+                      + (cash > 0 ? `${cash} ${cur} is recorded as taken at the desk.\n` : '')
+                      + 'A card charge cannot be undone from here — it comes back only as a refund.'
+                    )) return
+                    closeDesk()
+                    void settle(row, 'collect', cash, card)
+                  }}
+                  className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  Take {Number.isFinite(card) ? card : 0} {cur} on the card
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }
