@@ -1185,9 +1185,10 @@ export default function HotelsPage() {
                         onChange={field('bulkBookingMessage')}
                       />
                       <p className="text-xs text-gray-400 mt-1">
-                        Shown under the heading &ldquo;Contact Reservation Team for Bulk booking&rdquo;, which is
-                        always there. Put an address or a telephone number in here so the guest has
-                        somewhere to go. Leave it empty for the sentence above.
+                        Shown under the heading &ldquo;Contact Reservation Team for More Rooms&rdquo;, which is
+                        always there. Leave it empty and the guest is told how many rooms they may
+                        book online, followed by this hotel&rsquo;s own phone number and email from the
+                        Basic Information section above. Fill it in to say something else instead.
                       </p>
                     </div>
                   </>
