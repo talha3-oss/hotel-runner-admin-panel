@@ -1305,6 +1305,9 @@ export async function fetchAdminBookings(
     /** One property's bookings. Matched on the hotel's name too, because
      *  bookings taken before hotelId existed carry only the name. */
     hotelId?: string
+    /** What the desk faces today, against each property's own calendar day.
+     *  Not expressible as from/to, which means "stays that touch". */
+    desk?: 'arrivals' | 'departures' | 'inhouse'
   } = {}
 ) {
   const qs = new URLSearchParams(

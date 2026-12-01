@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
+import Link from 'next/link'
 import {
   BuildingOfficeIcon,
   CalendarDaysIcon,
@@ -123,16 +124,21 @@ function StatCard({
 }
 
 function TodayCard({
-  title, count, sub, icon: Icon, tint,
+  title, count, sub, icon: Icon, tint, href,
 }: {
   title: string
   count: number
   sub: string
   icon: React.ElementType
   tint: string
+  /** The same guests as a list. A number nobody can open is a number you
+   *  then have to go and find by hand. */
+  href: string
 }) {
   return (
-    <div className="flex items-center gap-4 rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+    <Link
+      href={href}
+      className="flex items-center gap-4 rounded-xl border border-gray-100 bg-white p-5 shadow-sm transition-shadow hover:border-gray-200 hover:shadow-md">
       <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${tint}`}>
         <Icon className="h-5 w-5" />
       </div>
@@ -141,7 +147,7 @@ function TodayCard({
         <p className="text-2xl font-bold tracking-tight text-gray-900">{fmt(count)}</p>
         <p className="mt-0.5 text-xs text-gray-400">{sub}</p>
       </div>
-    </div>
+    </Link>
   )
 }
 
@@ -215,6 +221,7 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
             <TodayCard
               title="Arriving today"
+              href="/dashboard/bookings?desk=arrivals"
               count={today.arriving}
               sub={
                 today.arriving === 0
@@ -226,6 +233,7 @@ export default function DashboardPage() {
             />
             <TodayCard
               title="Departing today"
+              href="/dashboard/bookings?desk=departures"
               count={today.departing}
               sub={
                 today.departing === 0
@@ -237,6 +245,7 @@ export default function DashboardPage() {
             />
             <TodayCard
               title="In house tonight"
+              href="/dashboard/bookings?desk=inhouse"
               count={today.inHouse}
               sub={today.inHouse === 0 ? 'No rooms occupied' : 'Checked in and not yet out'}
               icon={KeyIcon}
