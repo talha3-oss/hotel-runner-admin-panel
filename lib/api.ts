@@ -1642,6 +1642,17 @@ export async function fetchCookieStats(
 
 // ─── Dashboard Stats ──────────────────────────────────────────────────────────
 
+/** Just the three counts the desk works from. Separate from the dashboard's
+ *  stats, which read a year of bookings — far too much to ask for three
+ *  numbers on a page somebody refreshes all morning. */
+export async function fetchDeskToday(token: string) {
+  const res = await fetch(`${API_BASE_URL}/api/v1/bookings/today`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json()
+}
+
 export async function fetchDashboardStats(token: string) {
   const res = await fetch(`${API_BASE_URL}/api/v1/bookings/stats`, {
     headers: { Authorization: `Bearer ${token}` },

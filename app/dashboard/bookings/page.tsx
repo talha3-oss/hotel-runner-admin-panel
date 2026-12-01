@@ -11,33 +11,34 @@ import {
   CalendarDaysIcon,
   PlusIcon,
 } from '@heroicons/react/24/outline'
-import { fetchAdminBookings, fetchHotels, BookingRecord, Hotel } from '../../../lib/api'
+import { fetchAdminBookings, fetchDeskToday, fetchHotels, BookingRecord, Hotel } from '../../../lib/api'
+import TodayAtTheDesk, { DeskToday } from '../../../components/TodayAtTheDesk'
 import { formatMoney } from '../../../lib/currency'
 import { STATUS_COLORS, PAYMENT_COLORS, RT_LABELS, RT_COLORS, RT_HINTS } from './shared'
 import BookingsCalendar, { dayKey, monthWindow } from './BookingsCalendar'
 
 const fmt = formatMoney
 
-/** The three the dashboard counts. Kept in the address so a card on the
- *  dashboard can link straight to the list behind its number, and so the
- *  page can be bookmarked or sent to somebody on the desk. */
-const DESK_VIEWS = [
-  { key: 'arrivals', label: 'Arriving today' },
-  { key: 'departures', label: 'Departing today' },
-  { key: 'inhouse', label: 'In house tonight' },
-] as const
-type DeskView = (typeof DESK_VIEWS)[number]['key']
+/** Which of the three is on. Kept in the address so a card on the dashboard
+ *  can link straight to the list behind its number, and so this page can be
+ *  bookmarked or sent to somebody on the desk. */
+const DESK_KEYS = ['arrivals', 'departures', 'inhouse'] as const
+type DeskView = (typeof DESK_KEYS)[number]
 
 export default function BookingsPage() {
   const router = useRouter()
   const params = useSearchParams()
   const [desk, setDesk] = useState<DeskView | ''>('')
+  // The counts behind the three cards. This page is what the front desk and
+  // the reservation team are given, and they may never open the Dashboard,
+  // so the numbers belong here as well as there.
+  const [deskToday, setDeskToday] = useState<DeskToday | null>(null)
 
   // Read from the address once the page has mounted, and again if the
   // dashboard links across to a different one.
   useEffect(() => {
     const asked = params.get('desk')
-    setDesk(DESK_VIEWS.some((v) => v.key === asked) ? (asked as DeskView) : '')
+    setDesk(DESK_KEYS.some((k) => k === asked) ? (asked as DeskView) : '')
     setPage(1)
   }, [params])
 
@@ -67,6 +68,20 @@ export default function BookingsPage() {
   const [cursor, setCursor] = useState({ year: today.getFullYear(), month: today.getMonth() })
   const [monthBookings, setMonthBookings] = useState<BookingRecord[]>([])
   const [monthLoading, setMonthLoading] = useState(false)
+
+  // Re-read whenever the list is. Somebody checked in on another screen
+  // moves the split under the cards, and a desk leaves this page open all
+  // morning -- a figure that only ever loaded once would go quietly stale.
+  const loadToday = useCallback(async () => {
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    try {
+      const r = await fetchDeskToday(token)
+      if (r?.success && r.today) setDeskToday(r.today)
+    } catch {
+      // The list is what this page is for; the cards are a summary of it.
+    }
+  }, [])
 
   const load = useCallback(async (
     q = '', s = 'all', p = 1, window: { from?: string; to?: string } = {}, hotel = '',
@@ -101,7 +116,8 @@ export default function BookingsPage() {
 
   useEffect(() => {
     load(search, statusFilter, page, { from, to }, hotelFilter, desk)
-  }, [page, load, search, statusFilter, from, to, hotelFilter, desk])
+    loadToday()
+  }, [page, load, loadToday, search, statusFilter, from, to, hotelFilter, desk])
 
   // The properties to choose between. Loaded once; a hotel that is added
   // while this page is open is one reload away.
@@ -219,38 +235,14 @@ export default function BookingsPage() {
         </div>
       </div>
 
-      {/* The dashboard's three counts, as lists. Above the ordinary filters
-          because they replace the date window rather than adding to it: a
-          window means "stays that touch these days", which is not the same
-          question. */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {DESK_VIEWS.map((v) => {
-          const on = desk === v.key
-          return (
-            <button
-              key={v.key}
-              type="button"
-              onClick={() => pickDesk(on ? '' : v.key)}
-              className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                on
-                  ? 'border-primary-600 bg-primary-600 text-white'
-                  : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              {v.label}
-            </button>
-          )
-        })}
-        {desk && (
-          <button
-            type="button"
-            onClick={() => pickDesk('')}
-            className="text-sm text-gray-500 underline hover:text-gray-700"
-          >
-            Show all bookings
-          </button>
-        )}
-      </div>
+      {/* The same three the Dashboard shows, and the filter itself: this
+          page is what the front desk works from, so the numbers have to be
+          on it. Pressing the one already on clears it. */}
+      {deskToday && (
+        <div className="mb-6">
+          <TodayAtTheDesk today={deskToday} active={desk} onPick={pickDesk} />
+        </div>
+      )}
 
       {/* Filters */}
       {/* One row, and wrapping below the width where one row fits.

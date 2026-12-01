@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
-import Link from 'next/link'
+import TodayAtTheDesk, { DeskToday } from '../../components/TodayAtTheDesk'
 import {
   BuildingOfficeIcon,
   CalendarDaysIcon,
@@ -11,9 +11,6 @@ import {
   ArrowUpIcon,
   ArrowDownIcon,
   ArrowTrendingUpIcon,
-  ArrowRightOnRectangleIcon,
-  ArrowLeftOnRectangleIcon,
-  KeyIcon,
 } from '@heroicons/react/24/outline'
 import { fetchDashboardStats, fetchHotelCount, fetchRoomCount } from '../../lib/api'
 import { formatMoneyExact } from '../../lib/currency'
@@ -65,14 +62,7 @@ interface DashboardData {
   }[]
   /** What the desk has to deal with today, counted against each property's
    *  own calendar day rather than the server's. */
-  today?: {
-    date: string
-    arriving: number
-    arrived: number
-    departing: number
-    departed: number
-    inHouse: number
-  }
+  today?: DeskToday
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -120,34 +110,6 @@ function StatCard({
         </div>
       )}
     </div>
-  )
-}
-
-function TodayCard({
-  title, count, sub, icon: Icon, tint, href,
-}: {
-  title: string
-  count: number
-  sub: string
-  icon: React.ElementType
-  tint: string
-  /** The same guests as a list. A number nobody can open is a number you
-   *  then have to go and find by hand. */
-  href: string
-}) {
-  return (
-    <Link
-      href={href}
-      className="flex items-center gap-4 rounded-xl border border-gray-100 bg-white p-5 shadow-sm transition-shadow hover:border-gray-200 hover:shadow-md">
-      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${tint}`}>
-        <Icon className="h-5 w-5" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-gray-500">{title}</p>
-        <p className="text-2xl font-bold tracking-tight text-gray-900">{fmt(count)}</p>
-        <p className="mt-0.5 text-xs text-gray-400">{sub}</p>
-      </div>
-    </Link>
   )
 }
 
@@ -205,55 +167,9 @@ export default function DashboardPage() {
       </div>
 
       {/* Today. First, because it is the only thing on this page anybody has
-          to act on -- the rest is what has already happened. Counted against
-          each property's own calendar day, which is why Amman and Paris can
-          be on different dates for an hour or two either side of midnight. */}
-      {today && (
-        <div>
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-base font-semibold text-gray-800">Today at the desk</h2>
-            <span className="text-xs text-gray-400">
-              {new Date(`${today.date}T12:00:00`).toLocaleDateString(undefined, {
-                weekday: 'long', day: 'numeric', month: 'long',
-              })}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-            <TodayCard
-              title="Arriving today"
-              href="/dashboard/bookings?desk=arrivals"
-              count={today.arriving}
-              sub={
-                today.arriving === 0
-                  ? 'Nobody expected'
-                  : `${today.arrived} checked in · ${today.arriving - today.arrived} still to come`
-              }
-              icon={ArrowRightOnRectangleIcon}
-              tint="bg-emerald-50 text-emerald-600"
-            />
-            <TodayCard
-              title="Departing today"
-              href="/dashboard/bookings?desk=departures"
-              count={today.departing}
-              sub={
-                today.departing === 0
-                  ? 'Nobody leaving'
-                  : `${today.departed} checked out · ${today.departing - today.departed} still in`
-              }
-              icon={ArrowLeftOnRectangleIcon}
-              tint="bg-amber-50 text-amber-600"
-            />
-            <TodayCard
-              title="In house tonight"
-              href="/dashboard/bookings?desk=inhouse"
-              count={today.inHouse}
-              sub={today.inHouse === 0 ? 'No rooms occupied' : 'Checked in and not yet out'}
-              icon={KeyIcon}
-              tint="bg-blue-50 text-blue-600"
-            />
-          </div>
-        </div>
-      )}
+          to act on -- the rest is what has already happened. Each card opens
+          the list behind its number. */}
+      {today && <TodayAtTheDesk today={today} />}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
