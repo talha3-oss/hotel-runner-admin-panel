@@ -12,7 +12,7 @@ import {
   PlusIcon,
 } from '@heroicons/react/24/outline'
 import { fetchAdminBookings, fetchDeskToday, fetchHotels, BookingRecord, Hotel } from '../../../lib/api'
-import TodayAtTheDesk, { DeskToday } from '../../../components/TodayAtTheDesk'
+import TodayAtTheDesk, { DeskToday, DeskView } from '../../../components/TodayAtTheDesk'
 import { formatMoney } from '../../../lib/currency'
 import { STATUS_COLORS, PAYMENT_COLORS, RT_LABELS, RT_COLORS, RT_HINTS } from './shared'
 import BookingsCalendar, { dayKey, monthWindow } from './BookingsCalendar'
@@ -22,8 +22,7 @@ const fmt = formatMoney
 /** Which of the three is on. Kept in the address so a card on the dashboard
  *  can link straight to the list behind its number, and so this page can be
  *  bookmarked or sent to somebody on the desk. */
-const DESK_KEYS = ['arrivals', 'departures', 'inhouse'] as const
-type DeskView = (typeof DESK_KEYS)[number]
+const DESK_KEYS = ['arrivals', 'departures', 'inhouse', 'tocollect', 'bookedtoday'] as const
 
 export default function BookingsPage() {
   const router = useRouter()
@@ -72,11 +71,11 @@ export default function BookingsPage() {
   // Re-read whenever the list is. Somebody checked in on another screen
   // moves the split under the cards, and a desk leaves this page open all
   // morning -- a figure that only ever loaded once would go quietly stale.
-  const loadToday = useCallback(async () => {
+  const loadToday = useCallback(async (hotel = '') => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
     try {
-      const r = await fetchDeskToday(token)
+      const r = await fetchDeskToday(token, hotel || undefined)
       if (r?.success && r.today) setDeskToday(r.today)
     } catch {
       // The list is what this page is for; the cards are a summary of it.
@@ -116,7 +115,7 @@ export default function BookingsPage() {
 
   useEffect(() => {
     load(search, statusFilter, page, { from, to }, hotelFilter, desk)
-    loadToday()
+    loadToday(hotelFilter)
   }, [page, load, loadToday, search, statusFilter, from, to, hotelFilter, desk])
 
   // The properties to choose between. Loaded once; a hotel that is added

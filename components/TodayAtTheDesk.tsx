@@ -1,23 +1,25 @@
 'use client'
 
-import Link from 'next/link'
 import {
   ArrowRightOnRectangleIcon,
   ArrowLeftOnRectangleIcon,
   KeyIcon,
+  BanknotesIcon,
+  PlusCircleIcon,
 } from '@heroicons/react/24/outline'
+import { formatMoney } from '../lib/currency'
 
-// Who the desk is expecting today.
+// Who the desk is expecting today, at one property.
 //
-// On the Dashboard these answer "what does today ask of me" the moment the
-// panel opens. On Bookings they are the same three numbers *and* the filter
-// that shows them, because the front desk and the reservation team work from
-// that page and may never open the Dashboard at all.
+// This sits on Bookings and nowhere else. The front desk and the reservation
+// team are given that page; they work a hotel at a time, and the numbers
+// have to be the numbers for the hotel in the filter beside them -- which a
+// copy on the Dashboard, where there is no hotel chosen, could not be.
 //
-// One component for both, so the wording and the arithmetic cannot drift
-// apart between the page that counts and the page that lists.
+// Each card is the filter for itself, so the number and the list behind it
+// are never two separate controls that can disagree.
 
-export type DeskView = 'arrivals' | 'departures' | 'inhouse'
+export type DeskView = 'arrivals' | 'departures' | 'inhouse' | 'tocollect' | 'bookedtoday'
 
 export interface DeskToday {
   /** The property's own calendar day, not the viewer's. */
@@ -27,6 +29,13 @@ export interface DeskToday {
   departing: number
   departed: number
   inHouse: number
+  /** Arriving today with the money still to take. PENDING means not taken:
+   *  a Pay at Hotel hold is not money in the account. */
+  toCollect: number
+  toCollectAmount: number
+  /** Taken today, in this property's own day. */
+  booked: number
+  bookedAmount: number
 }
 
 const CARDS = [
@@ -63,6 +72,28 @@ const CARDS = [
     count: (t: DeskToday) => t.inHouse,
     sub: (t: DeskToday) => (t.inHouse === 0 ? 'No rooms occupied' : 'Checked in and not yet out'),
   },
+  {
+    key: 'tocollect' as DeskView,
+    title: 'To collect today',
+    icon: BanknotesIcon,
+    tint: 'bg-rose-50 text-rose-600',
+    ring: 'ring-rose-500',
+    count: (t: DeskToday) => t.toCollect,
+    sub: (t: DeskToday) =>
+      t.toCollect === 0
+        ? 'Everyone arriving has paid'
+        : `${formatMoney(t.toCollectAmount)} from today's arrivals`,
+  },
+  {
+    key: 'bookedtoday' as DeskView,
+    title: 'Booked today',
+    icon: PlusCircleIcon,
+    tint: 'bg-violet-50 text-violet-600',
+    ring: 'ring-violet-500',
+    count: (t: DeskToday) => t.booked,
+    sub: (t: DeskToday) =>
+      t.booked === 0 ? 'Nothing taken yet' : `${formatMoney(t.bookedAmount)} taken`,
+  },
 ]
 
 const number = (n: number) => new Intl.NumberFormat('en-GB').format(n)
@@ -93,12 +124,7 @@ function Face({
 const shell =
   'flex w-full items-center gap-4 rounded-xl border border-gray-100 bg-white p-5 shadow-sm transition-all hover:border-gray-200 hover:shadow-md'
 
-/**
- * The three cards.
- *
- * Given `onPick` they are the filter itself and show which one is on; given
- * nothing they link across to Bookings, which is what the Dashboard wants.
- */
+/** The five cards, each the filter for its own number. */
 export default function TodayAtTheDesk({
   today,
   heading = 'Today at the desk',
@@ -107,8 +133,8 @@ export default function TodayAtTheDesk({
 }: {
   today: DeskToday
   heading?: string
-  active?: DeskView | ''
-  onPick?: (next: DeskView | '') => void
+  active: DeskView | ''
+  onPick: (next: DeskView | '') => void
 }) {
   return (
     <div>
@@ -122,7 +148,7 @@ export default function TodayAtTheDesk({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {CARDS.map((card) => {
           const face = (
             <Face
@@ -133,14 +159,6 @@ export default function TodayAtTheDesk({
               tint={card.tint}
             />
           )
-
-          if (!onPick) {
-            return (
-              <Link key={card.key} href={`/dashboard/bookings?desk=${card.key}`} className={shell}>
-                {face}
-              </Link>
-            )
-          }
 
           const on = active === card.key
           return (

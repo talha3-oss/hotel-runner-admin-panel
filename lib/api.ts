@@ -1305,9 +1305,9 @@ export async function fetchAdminBookings(
     /** One property's bookings. Matched on the hotel's name too, because
      *  bookings taken before hotelId existed carry only the name. */
     hotelId?: string
-    /** What the desk faces today, against each property's own calendar day.
+    /** What the desk faces today, against the property's own calendar day.
      *  Not expressible as from/to, which means "stays that touch". */
-    desk?: 'arrivals' | 'departures' | 'inhouse'
+    desk?: 'arrivals' | 'departures' | 'inhouse' | 'tocollect' | 'bookedtoday'
   } = {}
 ) {
   const qs = new URLSearchParams(
@@ -1645,8 +1645,9 @@ export async function fetchCookieStats(
 /** Just the three counts the desk works from. Separate from the dashboard's
  *  stats, which read a year of bookings — far too much to ask for three
  *  numbers on a page somebody refreshes all morning. */
-export async function fetchDeskToday(token: string) {
-  const res = await fetch(`${API_BASE_URL}/api/v1/bookings/today`, {
+export async function fetchDeskToday(token: string, hotelId?: string) {
+  const qs = hotelId ? `?hotelId=${encodeURIComponent(hotelId)}` : ''
+  const res = await fetch(`${API_BASE_URL}/api/v1/bookings/today${qs}`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store',
   })

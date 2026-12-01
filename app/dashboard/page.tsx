@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
-import TodayAtTheDesk, { DeskToday } from '../../components/TodayAtTheDesk'
 import {
   BuildingOfficeIcon,
   CalendarDaysIcon,
@@ -60,9 +59,7 @@ interface DashboardData {
     paymentStatus: string
     createdAt: string
   }[]
-  /** What the desk has to deal with today, counted against each property's
-   *  own calendar day rather than the server's. */
-  today?: DeskToday
+
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -153,7 +150,7 @@ export default function DashboardPage() {
     )
   }
 
-  const { stats, monthlyRevenue, statusBreakdown, hotelPerformance, recentBookings, today } = data
+  const { stats, monthlyRevenue, statusBreakdown, hotelPerformance, recentBookings } = data
   const occupancyRate = stats.totalBookings > 0
     ? Math.min(100, Math.round((stats.confirmedCount / stats.totalBookings) * 100))
     : 0
@@ -166,11 +163,11 @@ export default function DashboardPage() {
         <p className="mt-1 text-sm text-gray-500">Live overview of your hotel operations.</p>
       </div>
 
-      {/* Today. First, because it is the only thing on this page anybody has
-          to act on -- the rest is what has already happened. Each card opens
-          the list behind its number. */}
-      {today && <TodayAtTheDesk today={today} />}
-
+      {/* Today's arrivals, departures and the rest are on Bookings, not
+          here. They are a property's numbers -- each hotel has its own
+          calendar day -- and this page has no hotel chosen, so a copy of
+          them here could only ever be a different answer to the same
+          question. The desk is given Bookings. */}
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         <StatCard
