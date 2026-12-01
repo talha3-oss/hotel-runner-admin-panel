@@ -1,6 +1,6 @@
 'use client'
 
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   MagnifyingGlassIcon,
   PlusIcon,
@@ -8,7 +8,6 @@ import {
   TrashIcon,
   MapPinIcon,
   BuildingOfficeIcon,
-  PhotoIcon,
 } from '@heroicons/react/24/outline'
 import {
   CountryTree,
@@ -28,8 +27,8 @@ import {
   updateCountry,
   updateHotel,
   updateLocation,
-  uploadRoomImage,
 } from '../../../lib/api'
+import ImageField from '../../../components/ImageField'
 
 type CountryForm = {
   id: string
@@ -93,8 +92,6 @@ export default function LocationsPage() {
   const [hotelForm, setHotelForm] = useState<HotelForm>(EMPTY_HOTEL)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [selectedHotelImageFile, setSelectedHotelImageFile] = useState<File | null>(null)
-  const [hotelImagePreview, setHotelImagePreview] = useState('')
 
   const loadData = useCallback(async () => {
     const token = localStorage.getItem('adminToken')
@@ -129,14 +126,6 @@ export default function LocationsPage() {
   useEffect(() => {
     loadData()
   }, [loadData])
-
-  useEffect(() => {
-    return () => {
-      if (hotelImagePreview.startsWith('blob:')) {
-        URL.revokeObjectURL(hotelImagePreview)
-      }
-    }
-  }, [hotelImagePreview])
 
   const filteredCountries = useMemo(() => {
     const query = searchTerm.toLowerCase()
@@ -197,8 +186,6 @@ export default function LocationsPage() {
   const openAddHotel = () => {
     setHotelForm({ ...EMPTY_HOTEL, locationId: locations[0]?.id || '' })
     setFormError('')
-    setSelectedHotelImageFile(null)
-    setHotelImagePreview('')
     setShowHotelModal(true)
   }
 
@@ -216,26 +203,7 @@ export default function LocationsPage() {
       image: hotel.image || '',
     })
     setFormError('')
-    setSelectedHotelImageFile(null)
-    setHotelImagePreview(hotel.image ? getApiAssetUrl(hotel.image) : '')
     setShowHotelModal(true)
-  }
-
-  const handleHotelImageChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] || null
-
-    setSelectedHotelImageFile(file)
-    setHotelImagePreview((currentPreview) => {
-      if (currentPreview.startsWith('blob:')) {
-        URL.revokeObjectURL(currentPreview)
-      }
-
-      if (file) {
-        return URL.createObjectURL(file)
-      }
-
-      return hotelForm.image ? getApiAssetUrl(hotelForm.image) : ''
-    })
   }
 
   const submitCountry = async (e: FormEvent<HTMLFormElement>) => {
@@ -304,19 +272,9 @@ export default function LocationsPage() {
     setSaving(true)
     setFormError('')
     try {
-      let imagePath = hotelForm.image.trim()
-
-      if (selectedHotelImageFile) {
-        const uploadResult = await uploadRoomImage(selectedHotelImageFile)
-        const uploadedImagePath = uploadResult.data?.fileUrl
-
-        if (!uploadResult.success || !uploadedImagePath) {
-          setFormError(uploadResult.message || 'Failed to upload hotel image.')
-          return
-        }
-
-        imagePath = uploadedImagePath
-      }
+      // ImageField has already put the picture on the server; this is the
+      // path it handed back.
+      const imagePath = hotelForm.image.trim()
 
       const payload = {
         name: hotelForm.name.trim(),
@@ -339,8 +297,6 @@ export default function LocationsPage() {
       }
 
       setShowHotelModal(false)
-      setSelectedHotelImageFile(null)
-      setHotelImagePreview('')
       await loadData()
     } catch {
       setFormError('Unable to connect to server.')
@@ -653,32 +609,14 @@ export default function LocationsPage() {
                   </select>
                   <input className="w-full px-3 py-2 border rounded-md" placeholder="Rating" value={hotelForm.rating} onChange={(e) => setHotelForm((p) => ({ ...p, rating: e.target.value }))} />
                   <input className="w-full px-3 py-2 border rounded-md md:col-span-2" placeholder="Amenities (comma separated)" value={hotelForm.amenities} onChange={(e) => setHotelForm((p) => ({ ...p, amenities: e.target.value }))} />
-                  <div className="md:col-span-2 grid gap-4 lg:grid-cols-[220px,1fr]">
-                    <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-4">
-                      <p className="mb-3 text-sm font-medium text-gray-700">Hotel Image</p>
-                      {hotelImagePreview ? (
-                        <img src={hotelImagePreview} alt={hotelForm.name || 'Hotel preview'} className="h-36 w-full rounded-md object-cover" />
-                      ) : (
-                        <div className="flex h-36 items-center justify-center rounded-md bg-white text-gray-300">
-                          <PhotoIcon className="h-10 w-10" />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="space-y-3">
-                      <label className="block text-sm font-medium text-gray-700">
-                        Upload Image
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleHotelImageChange}
-                          className="mt-1 block w-full px-3 py-2 border rounded-md"
-                        />
-                      </label>
-                      <p className="text-xs text-gray-500">
-                        Select a real image file and it will be uploaded to the server when you save this hotel.
-                      </p>
-                    </div>
+                  <div className="md:col-span-2">
+                    <ImageField
+                      label="Hotel Image"
+                      hint="Shown on hotel cards and listing pages."
+                      value={hotelForm.image}
+                      onChange={(url) => setHotelForm((p) => ({ ...p, image: url }))}
+                      previewClass="h-36 w-full"
+                    />
                   </div>
                 </div>
                 <div className="flex justify-end space-x-3 pt-2">

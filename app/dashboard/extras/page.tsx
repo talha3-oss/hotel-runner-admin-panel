@@ -1,9 +1,10 @@
 'use client'
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { PlusIcon, PencilIcon, TrashIcon, PhotoIcon, ChevronUpIcon, ChevronDownIcon } from '@heroicons/react/24/outline'
 import { fetchHotels, updateHotel, fetchAdminRooms, Hotel, getApiAssetUrl } from '../../../lib/api'
 import { CURRENCY, formatMoneyExact } from '../../../lib/currency'
+import ImageField from '../../../components/ImageField'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -93,8 +94,6 @@ export default function ExtrasPage() {
   const [editingExtra, setEditingExtra] = useState<Extra | null>(null)
   const [formData, setFormData] = useState<ExtraFormData>(EMPTY_FORM)
   const [formError, setFormError] = useState('')
-  const [imageUploading, setImageUploading] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const [allRooms, setAllRooms] = useState<(RoomChoice & { hotelId: string })[]>([])
 
   const loadHotels = useCallback(async () => {
@@ -217,29 +216,6 @@ export default function ExtrasPage() {
     setEditingExtra(null)
     setFormData(EMPTY_FORM)
     setFormError('')
-  }
-
-  const handleImageUpload = async (file: File) => {
-    setImageUploading(true)
-    try {
-      const fd = new FormData()
-      fd.append('image', file)
-      const res = await fetch(`${API_BASE_URL}/upload-image-multer`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${localStorage.getItem('adminToken') || ''}` },
-        body: fd,
-      })
-      const data = await res.json()
-      if (data?.data?.fileUrl) {
-        setFormData((prev) => ({ ...prev, image: data.data.fileUrl }))
-      } else {
-        setFormError('Image upload failed.')
-      }
-    } catch {
-      setFormError('Image upload failed.')
-    } finally {
-      setImageUploading(false)
-    }
   }
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -530,48 +506,12 @@ export default function ExtrasPage() {
                 )}
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Image</label>
-                <div className="flex items-center gap-3">
-                  {formData.image ? (
-                    <img src={getApiAssetUrl(formData.image)} alt="preview" className="h-16 w-20 rounded object-cover border border-gray-200" />
-                  ) : (
-                    <div className="flex h-16 w-20 items-center justify-center rounded border border-dashed border-gray-300 bg-gray-50">
-                      <PhotoIcon className="h-7 w-7 text-gray-300" />
-                    </div>
-                  )}
-                  <div className="flex flex-col gap-1">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={imageUploading}
-                      className="rounded border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                    >
-                      {imageUploading ? 'Uploading...' : 'Upload Image'}
-                    </button>
-                    {formData.image && (
-                      <button
-                        type="button"
-                        onClick={() => setFormData((prev) => ({ ...prev, image: '' }))}
-                        className="text-xs text-red-500 hover:text-red-700"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (file) handleImageUpload(file)
-                    e.target.value = ''
-                  }}
-                />
-              </div>
+              <ImageField
+                label="Image"
+                value={formData.image}
+                onChange={(url) => setFormData((prev) => ({ ...prev, image: url }))}
+                previewClass="h-16 w-20"
+              />
 
               <div className="flex justify-end gap-3 pt-2">
                 <button

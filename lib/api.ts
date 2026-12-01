@@ -1,3 +1,5 @@
+import { shrinkImageFile } from './imageShrink'
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
 const isLocalHost = (hostname: string) =>
@@ -250,20 +252,15 @@ export async function deleteAdminRoom(token: string, roomId: string) {
   return res.json()
 }
 
+/** A picture, from anywhere in the panel.
+ *
+ *  Both of the names this used to have posted their own `fetch` straight at
+ *  the endpoint, which meant a photograph off a camera went up at full size
+ *  and was refused by the limit before the server could shrink it. They both
+ *  go through `uploadMedia` now: one place that shrinks in the browser,
+ *  reports progress and reads the reply. */
 export async function uploadRoomImage(file: File): Promise<UploadImageResult> {
-  const formData = new FormData()
-  formData.append('image', file)
-
-  // The endpoint is behind the admin check now, so the token has to go with
-  // the file. Content-Type is left to the browser: it has to set the multipart
-  // boundary itself, and naming the header here would break the upload.
-  const res = await fetch(`${API_BASE_URL}/upload-image-multer`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${localStorage.getItem('adminToken') || ''}` },
-    body: formData,
-  })
-
-  return res.json()
+  return uploadMedia(file) as Promise<UploadImageResult>
 }
 
 export type HotelStatus = 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE'
@@ -667,19 +664,7 @@ export async function saveSiteSettings(token: string, settings: SiteSettings) {
 }
 
 export async function uploadHomepageSectionImage(file: File) {
-  const formData = new FormData()
-  formData.append('image', file)
-
-  // The endpoint is behind the admin check now, so the token has to go with
-  // the file. Content-Type is left to the browser: it has to set the multipart
-  // boundary itself, and naming the header here would break the upload.
-  const res = await fetch(`${API_BASE_URL}/upload-image-multer`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${localStorage.getItem('adminToken') || ''}` },
-    body: formData,
-  })
-
-  return res.json()
+  return uploadMedia(file)
 }
 
 // ── Upload limits ────────────────────────────────────────────────────────────
@@ -1039,7 +1024,7 @@ export const isVideoFile = (file: File) =>
  *  `onProgress` is given a whole percent, or null when the browser cannot say
  *  (a request whose length it does not know), so a caller can fall back to an
  *  indeterminate bar rather than a bar frozen at zero. */
-export function uploadMedia(
+export async function uploadMedia(
   file: File,
   onProgress?: (percent: number | null) => void,
   limitMb?: number,
@@ -1052,6 +1037,23 @@ export function uploadMedia(
   const field = video ? 'video' : 'image'
   const url = `${API_BASE_URL}/${video ? 'upload-video-multer' : 'upload-image-multer'}`
     + (!video && allowSvg ? '?svg=1' : '')
+
+  // Shrunk here, before a byte is sent, and shrunk again by the server once
+  // it lands. The second pass is the better one; this one exists because a
+  // file over the limit never reaches it. Videos are left alone -- re-encoding
+  // one in a browser tab is not a thing worth attempting.
+  if (!video) {
+    const ceiling = (limitMb ?? (await getUploadLimits()).image) * 1024 * 1024
+    file = await shrinkImageFile(file, ceiling)
+    if (file.size > ceiling) {
+      const mb = Math.round((file.size / 1024 / 1024) * 10) / 10
+      return {
+        success: false,
+        message: `That picture is still ${mb} MB after shrinking. The limit is `
+          + `${Math.round(ceiling / 1024 / 1024)} MB — it can be changed in Settings → Uploads.`,
+      }
+    }
+  }
 
   return new Promise((resolve) => {
     const form = new FormData()

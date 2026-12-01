@@ -1035,13 +1035,17 @@ export default function SettingsPage() {
       .catch(() => {})
   }, [])
 
+  // Which of the two is being chosen from the library, if either.
+  const [pickingSite, setPickingSite] = useState<'logo' | 'favicon' | null>(null)
+
   const uploadSiteImage = async (kind: 'logo' | 'favicon', file: File) => {
     setSiteUploading(kind)
     setSiteMsg(null)
     try {
       const r = await uploadHomepageSectionImage(file)
-      if (r.success && r.data?.fileUrl) {
-        setSite(prev => ({ ...prev, [kind]: r.data.fileUrl }))
+      const fileUrl = r.data?.fileUrl
+      if (r.success && fileUrl) {
+        setSite(prev => ({ ...prev, [kind]: fileUrl }))
         // Uploaded but not yet the site's — Save is what publishes it.
         setSiteMsg({ ok: true, text: 'Uploaded. Click Save Site Settings to publish it.' })
       } else {
@@ -1705,6 +1709,10 @@ export default function SettingsPage() {
                         <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
                           onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadSiteImage('logo', f) }} />
                       </label>
+                      <button type="button" onClick={() => setPickingSite('logo')}
+                        className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
+                        Choose from gallery
+                      </button>
                       {site.logo && (
                         <button type="button" onClick={() => setSite(p => ({ ...p, logo: '' }))}
                           className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100">
@@ -1740,6 +1748,10 @@ export default function SettingsPage() {
                         <input type="file" accept="image/png,image/webp" className="hidden"
                           onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadSiteImage('favicon', f) }} />
                       </label>
+                      <button type="button" onClick={() => setPickingSite('favicon')}
+                        className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
+                        Choose from gallery
+                      </button>
                       {site.favicon && (
                         <button type="button" onClick={() => setSite(p => ({ ...p, favicon: '' }))}
                           className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100">
@@ -1750,6 +1762,14 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
+
+              {pickingSite && (
+                <MediaPicker
+                  kind="image"
+                  onPick={(url) => setSite(p => ({ ...p, [pickingSite]: url }))}
+                  onClose={() => setPickingSite(null)}
+                />
+              )}
 
               {siteMsg && (
                 <p className={`text-sm ${siteMsg.ok ? 'text-green-600' : 'text-red-600'}`}>{siteMsg.text}</p>

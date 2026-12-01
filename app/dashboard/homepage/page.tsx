@@ -491,6 +491,7 @@ export default function HomepagePage() {
   const [pickingImage, setPickingImage] = useState(false)
   const [pickingVideo, setPickingVideo] = useState(false)
   const [pickingCard, setPickingCard] = useState<number | null>(null)
+  const [pickingPartnerLogo, setPickingPartnerLogo] = useState(false)
   const imageInputRef = useRef<HTMLInputElement>(null)
 
   // Nav
@@ -1522,12 +1523,31 @@ export default function HomepagePage() {
                 <h3 className="text-sm font-semibold text-gray-900">Partner Logos</h3>
                 <p className="text-xs text-gray-400 mt-0.5">Logos shown at the bottom of the footer.</p>
               </div>
-              <label className={`flex items-center gap-2 cursor-pointer px-4 py-2 border border-dashed border-gray-400 rounded-lg bg-gray-50 hover:bg-gray-100 transition-colors text-sm text-gray-600 ${partnerLogoUploading ? 'opacity-50 pointer-events-none' : ''}`}>
-                <PhotoIcon className="h-4 w-4 text-gray-400" />
-                {partnerLogoUploading ? 'Uploading…' : 'Upload Logos'}
-                <input ref={partnerLogoInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handlePartnerLogoUpload} />
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className={`flex items-center gap-2 cursor-pointer px-4 py-2 border border-dashed border-gray-400 rounded-lg bg-gray-50 hover:bg-gray-100 transition-colors text-sm text-gray-600 ${partnerLogoUploading ? 'opacity-50 pointer-events-none' : ''}`}>
+                  <PhotoIcon className="h-4 w-4 text-gray-400" />
+                  {partnerLogoUploading ? 'Uploading…' : 'Upload Logos'}
+                  <input ref={partnerLogoInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handlePartnerLogoUpload} />
+                </label>
+                <button type="button" onClick={() => setPickingPartnerLogo(true)}
+                  className="flex items-center gap-2 px-4 py-2 border border-dashed border-gray-400 rounded-lg bg-gray-50 hover:bg-gray-100 transition-colors text-sm text-gray-600">
+                  <PhotoIcon className="h-4 w-4 text-gray-400" /> Choose from gallery
+                </button>
+              </div>
             </div>
+            {pickingPartnerLogo && (
+              <MediaPicker
+                kind="image"
+                allowSvg
+                onPick={(url) => {
+                  setFooter(prev => prev.partnerLogos.includes(url)
+                    ? prev
+                    : { ...prev, partnerLogos: [...prev.partnerLogos, url] })
+                  setFooterDirty(true)
+                }}
+                onClose={() => setPickingPartnerLogo(false)}
+              />
+            )}
             {footer.partnerLogos.length === 0 ? (
               <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50 py-10 text-center text-sm text-gray-400">No partner logos yet.</div>
             ) : (

@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useState } from 'react'
 import {
   PlusIcon,
   PencilIcon,
@@ -17,7 +17,7 @@ import {
   fetchAdminBlogs,
   updateAdminBlog,
 } from '../../../lib/api'
-import { uploadHomepageSectionImage } from '../../../lib/api'
+import ImageField from '../../../components/ImageField'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -50,8 +50,6 @@ export default function BlogPage() {
   const [editing, setEditing] = useState<FormState | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY)
   const [filterCategory, setFilterCategory] = useState('all')
-  const [uploadingCover, setUploadingCover] = useState(false)
-  const coverInputRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     const token = localStorage.getItem('adminToken')
@@ -100,20 +98,6 @@ export default function BlogPage() {
   const closeModal = () => { setShowModal(false); setEditing(null) }
 
   const set = (k: keyof FormState, v: unknown) => setForm(prev => ({ ...prev, [k]: v }))
-
-  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setUploadingCover(true)
-    try {
-      const result = await uploadHomepageSectionImage(file)
-      if (result.success && result.data?.fileUrl) set('coverImage', result.data.fileUrl)
-      else setError('Cover image upload failed.')
-    } finally {
-      setUploadingCover(false)
-      if (coverInputRef.current) coverInputRef.current.value = ''
-    }
-  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -323,42 +307,12 @@ export default function BlogPage() {
               )}
 
               {/* Cover image */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Cover Image</label>
-                <div className="flex items-center gap-4">
-                  {form.coverImage ? (
-                    <img
-                      src={form.coverImage.startsWith('http') ? form.coverImage : `${API_BASE_URL}${form.coverImage}`}
-                      alt="cover"
-                      className="h-24 w-40 rounded-lg object-cover border border-gray-200"
-                    />
-                  ) : (
-                    <div className="h-24 w-40 rounded-lg border-2 border-dashed border-gray-300 flex items-center justify-center">
-                      <PhotoIcon className="h-8 w-8 text-gray-300" />
-                    </div>
-                  )}
-                  <div className="flex flex-col gap-2">
-                    <button
-                      type="button"
-                      onClick={() => coverInputRef.current?.click()}
-                      disabled={uploadingCover}
-                      className="px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
-                    >
-                      {uploadingCover ? 'Uploading…' : 'Upload Image'}
-                    </button>
-                    {form.coverImage && (
-                      <button
-                        type="button"
-                        onClick={() => set('coverImage', '')}
-                        className="px-3 py-1.5 text-xs font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                  <input ref={coverInputRef} type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
-                </div>
-              </div>
+              <ImageField
+                label="Cover Image"
+                value={form.coverImage || ''}
+                onChange={(url) => set('coverImage', url)}
+                previewClass="h-24 w-40"
+              />
 
               {/* Title */}
               <div>

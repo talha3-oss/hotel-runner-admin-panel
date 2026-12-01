@@ -2,6 +2,7 @@
 
 import { ChangeEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import TimezonePicker, { clockNow } from '../../../components/TimezonePicker'
+import ImageField, { ImageListField } from '../../../components/ImageField'
 import {
   MagnifyingGlassIcon,
   PlusIcon,
@@ -11,7 +12,6 @@ import {
   BuildingOfficeIcon,
   MapPinIcon,
   StarIcon,
-  PhotoIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import {
@@ -42,7 +42,6 @@ import {
   Hotel,
   HotelStatus,
   LocationOption,
-  uploadRoomImage,
   updateHotel,
 } from '../../../lib/api'
 import { SITE_URL } from '../../../lib/siteUrl'
@@ -352,17 +351,6 @@ export default function HotelsPage() {
   const [newAmenity, setNewAmenity] = useState('')
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [primaryImageFile, setPrimaryImageFile] = useState<File | null>(null)
-  const [heroImageFile, setHeroImageFile] = useState<File | null>(null)
-  const [galleryImageFiles, setGalleryImageFiles] = useState<File[]>([])
-  const [diningImageFile, setDiningImageFile] = useState<File | null>(null)
-  const [businessImageFile, setBusinessImageFile] = useState<File | null>(null)
-  const [accessibilityImageFile, setAccessibilityImageFile] = useState<File | null>(null)
-  const [primaryImagePreview, setPrimaryImagePreview] = useState('')
-  const [heroImagePreview, setHeroImagePreview] = useState('')
-  const [diningImagePreview, setDiningImagePreview] = useState('')
-  const [businessImagePreview, setBusinessImagePreview] = useState('')
-  const [accessibilityImagePreview, setAccessibilityImagePreview] = useState('')
 
   const loadData = useCallback(async () => {
     const token = localStorage.getItem('adminToken')
@@ -390,26 +378,6 @@ export default function HotelsPage() {
 
   useEffect(() => { loadData() }, [loadData])
 
-  useEffect(() => {
-    return () => {
-      if (primaryImagePreview.startsWith('blob:')) URL.revokeObjectURL(primaryImagePreview)
-      if (heroImagePreview.startsWith('blob:')) URL.revokeObjectURL(heroImagePreview)
-      // The gallery's own previews are let go beside the memo that makes them.
-    }
-  }, [primaryImagePreview, heroImagePreview])
-
-  // One object URL per picked file, made once and let go when the file is
-  // dropped. Making them while rendering would leak a new one every keystroke
-  // elsewhere in the form.
-  const newGalleryPreviews = useMemo(
-    () => galleryImageFiles.map((file) => ({ file, url: URL.createObjectURL(file) })),
-    [galleryImageFiles]
-  )
-
-  useEffect(() => {
-    return () => { newGalleryPreviews.forEach((item) => URL.revokeObjectURL(item.url)) }
-  }, [newGalleryPreviews])
-
   const existingGalleryImages = useMemo(
     () => parseCsv(hotelForm.galleryImages).filter(Boolean),
     [hotelForm.galleryImages]
@@ -434,17 +402,6 @@ export default function HotelsPage() {
   }, [hotels])
 
   const resetImageState = () => {
-    setPrimaryImageFile(null)
-    setHeroImageFile(null)
-    setGalleryImageFiles([])
-    setDiningImageFile(null)
-    setBusinessImageFile(null)
-    setAccessibilityImageFile(null)
-    setPrimaryImagePreview('')
-    setHeroImagePreview('')
-    setDiningImagePreview('')
-    setBusinessImagePreview('')
-    setAccessibilityImagePreview('')
   }
 
   const openAddHotel = () => {
@@ -527,55 +484,7 @@ export default function HotelsPage() {
     })
     setNewAmenity('')
     setFormError('')
-    setPrimaryImagePreview(hotel.image ? getApiAssetUrl(hotel.image) : '')
-    setHeroImagePreview(hotel.heroImage ? getApiAssetUrl(hotel.heroImage) : '')
-    const dc2 = asRecord(hotel.detailContent)
-    setDiningImagePreview(typeof dc2?.diningImage === 'string' && dc2.diningImage ? getApiAssetUrl(dc2.diningImage) : '')
-    setBusinessImagePreview(typeof dc2?.businessImage === 'string' && dc2.businessImage ? getApiAssetUrl(dc2.businessImage) : '')
-    setAccessibilityImagePreview(typeof dc2?.accessibilityImage === 'string' && dc2.accessibilityImage ? getApiAssetUrl(dc2.accessibilityImage) : '')
-    setPrimaryImageFile(null)
-    setHeroImageFile(null)
-    setGalleryImageFiles([])
-    setDiningImageFile(null)
-    setBusinessImageFile(null)
-    setAccessibilityImageFile(null)
     setShowHotelModal(true)
-  }
-
-  const handleSingleImageChange = (
-    event: ChangeEvent<HTMLInputElement>,
-    currentPreview: string,
-    setFile: (f: File | null) => void,
-    setPreview: (p: string) => void,
-    fallbackUrl = ''
-  ) => {
-    const file = event.target.files?.[0] || null
-    setFile(file)
-    if (currentPreview.startsWith('blob:')) URL.revokeObjectURL(currentPreview)
-    if (file) { setPreview(URL.createObjectURL(file)); return }
-    setPreview(fallbackUrl)
-  }
-
-  // Picking files used to throw away every photo the hotel already had and
-  // keep only the new ones, so adding one picture to a gallery of twelve left
-  // the hotel with one. They are added to what is there.
-  const handleGalleryImagesChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files || [])
-    if (files.length) setGalleryImageFiles((prev) => [...prev, ...files])
-    // Clearing it lets the same file be picked again after it is removed --
-    // the input fires no change event when the choice has not changed.
-    event.target.value = ''
-  }
-
-  const removeExistingGalleryImage = (path: string) => {
-    setHotelForm((prev) => ({
-      ...prev,
-      galleryImages: parseCsv(prev.galleryImages).filter((img) => img !== path).join(', '),
-    }))
-  }
-
-  const removeNewGalleryImage = (index: number) => {
-    setGalleryImageFiles((prev) => prev.filter((_, i) => i !== index))
   }
 
   const addAmenity = () => {
@@ -632,51 +541,15 @@ export default function HotelsPage() {
     setSaving(true)
     setFormError('')
     try {
-      let primaryImagePath = hotelForm.image.trim()
-      let heroImagePath = hotelForm.heroImage.trim()
-      let galleryImagePaths = parseCsv(hotelForm.galleryImages)
-
-      if (primaryImageFile) {
-        const r = await uploadRoomImage(primaryImageFile)
-        if (!r.success || !r.data?.fileUrl) { setFormError(r.message || 'Failed to upload primary image.'); return }
-        primaryImagePath = r.data.fileUrl
-      }
-      if (heroImageFile) {
-        const r = await uploadRoomImage(heroImageFile)
-        if (!r.success || !r.data?.fileUrl) { setFormError(r.message || 'Failed to upload hero image.'); return }
-        heroImagePath = r.data.fileUrl
-      }
-      if (galleryImageFiles.length > 0) {
-        const paths: string[] = []
-        for (const file of galleryImageFiles) {
-          const r = await uploadRoomImage(file)
-          if (!r.success || !r.data?.fileUrl) { setFormError(r.message || 'Failed to upload gallery image.'); return }
-          paths.push(r.data.fileUrl)
-        }
-        // Added to what the hotel already had. This used to be an assignment,
-        // which is why uploading one photo deleted the rest.
-        galleryImagePaths = [...galleryImagePaths, ...paths]
-      }
-
-      let diningImagePath = hotelForm.diningImage.trim()
-      let businessImagePath = hotelForm.businessImage.trim()
-      let accessibilityImagePath = hotelForm.accessibilityImage.trim()
-
-      if (diningImageFile) {
-        const r = await uploadRoomImage(diningImageFile)
-        if (!r.success || !r.data?.fileUrl) { setFormError(r.message || 'Failed to upload dining image.'); return }
-        diningImagePath = r.data.fileUrl
-      }
-      if (businessImageFile) {
-        const r = await uploadRoomImage(businessImageFile)
-        if (!r.success || !r.data?.fileUrl) { setFormError(r.message || 'Failed to upload business image.'); return }
-        businessImagePath = r.data.fileUrl
-      }
-      if (accessibilityImageFile) {
-        const r = await uploadRoomImage(accessibilityImageFile)
-        if (!r.success || !r.data?.fileUrl) { setFormError(r.message || 'Failed to upload accessibility image.'); return }
-        accessibilityImagePath = r.data.fileUrl
-      }
+      // Every picture is already on the server: ImageField uploads it, or the
+      // library hands back a path, at the moment it is picked. Save only has
+      // paths to pass on.
+      const primaryImagePath = hotelForm.image.trim()
+      const heroImagePath = hotelForm.heroImage.trim()
+      const galleryImagePaths = parseCsv(hotelForm.galleryImages)
+      const diningImagePath = hotelForm.diningImage.trim()
+      const businessImagePath = hotelForm.businessImage.trim()
+      const accessibilityImagePath = hotelForm.accessibilityImage.trim()
 
       const nearbyPlaces = hotelForm.nearbyPlaces.filter((p) => p.name.trim())
       const experiences = hotelForm.experiences.filter((e) => e.label.trim())
@@ -1432,90 +1305,34 @@ export default function HotelsPage() {
                 <SectionHeading>Images</SectionHeading>
 
                 {/* Primary Image */}
-                <div className="col-span-2 grid gap-4 lg:grid-cols-[180px,1fr]">
-                  <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3">
-                    <p className="mb-2 text-xs font-medium text-gray-500 uppercase tracking-wide">Primary Image</p>
-                    {primaryImagePreview ? (
-                      <img src={primaryImagePreview} alt="Primary" className="h-32 w-full rounded object-cover" />
-                    ) : (
-                      <div className="flex h-32 items-center justify-center rounded bg-white text-gray-300">
-                        <PhotoIcon className="h-10 w-10" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col justify-center">
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Upload Primary Image</label>
-                    <p className="text-xs text-gray-400 mb-2">Shown on hotel cards and listing pages</p>
-                    <input type="file" accept="image/*" className="block w-full text-sm text-gray-600 file:mr-3 file:py-1 file:px-3 file:rounded file:border file:border-gray-300 file:bg-white file:text-sm file:text-gray-700 hover:file:bg-gray-50"
-                      onChange={(e) => handleSingleImageChange(e, primaryImagePreview, setPrimaryImageFile, setPrimaryImagePreview, hotelForm.image ? getApiAssetUrl(hotelForm.image) : '')} />
-                  </div>
+                <div className="col-span-2">
+                  <ImageField
+                    label="Primary Image"
+                    hint="Shown on hotel cards and listing pages"
+                    value={hotelForm.image}
+                    onChange={(url) => setHotelForm((prev) => ({ ...prev, image: url }))}
+                  />
                 </div>
 
                 {/* Hero Image */}
-                <div className="col-span-2 grid gap-4 lg:grid-cols-[180px,1fr]">
-                  <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3">
-                    <p className="mb-2 text-xs font-medium text-gray-500 uppercase tracking-wide">Hero Image</p>
-                    {heroImagePreview ? (
-                      <img src={heroImagePreview} alt="Hero" className="h-32 w-full rounded object-cover" />
-                    ) : (
-                      <div className="flex h-32 items-center justify-center rounded bg-white text-gray-300">
-                        <PhotoIcon className="h-10 w-10" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col justify-center">
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Upload Hero Image</label>
-                    <p className="text-xs text-gray-400 mb-2">Large banner shown at the top of the hotel detail page</p>
-                    <input type="file" accept="image/*" className="block w-full text-sm text-gray-600 file:mr-3 file:py-1 file:px-3 file:rounded file:border file:border-gray-300 file:bg-white file:text-sm file:text-gray-700 hover:file:bg-gray-50"
-                      onChange={(e) => handleSingleImageChange(e, heroImagePreview, setHeroImageFile, setHeroImagePreview, hotelForm.heroImage ? getApiAssetUrl(hotelForm.heroImage) : '')} />
-                  </div>
+                <div className="col-span-2">
+                  <ImageField
+                    label="Hero Image"
+                    hint="Large banner shown at the top of the hotel detail page"
+                    value={hotelForm.heroImage}
+                    onChange={(url) => setHotelForm((prev) => ({ ...prev, heroImage: url }))}
+                  />
                 </div>
 
                 {/* Gallery Images */}
                 <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Gallery Images</label>
-                  <p className="text-xs text-gray-400 mb-2">
-                    Shown in the gallery on the hotel page. New files are added to the ones already there — use the
-                    cross on a photo to take it out.
-                  </p>
-                  <input type="file" accept="image/*" multiple className="block w-full text-sm text-gray-600 file:mr-3 file:py-1 file:px-3 file:rounded file:border file:border-gray-300 file:bg-white file:text-sm file:text-gray-700 hover:file:bg-gray-50"
-                    onChange={handleGalleryImagesChange} />
-
-                  {(existingGalleryImages.length > 0 || newGalleryPreviews.length > 0) && (
-                    <div className="mt-3 grid grid-cols-3 gap-2 md:grid-cols-5">
-                      {existingGalleryImages.map((path) => (
-                        <div key={path} className="group relative">
-                          <img src={getApiAssetUrl(path)} alt="Gallery" className="h-20 w-full rounded border border-gray-200 object-cover" />
-                          <button
-                            type="button"
-                            onClick={() => removeExistingGalleryImage(path)}
-                            title="Remove from the gallery"
-                            className="absolute -right-1.5 -top-1.5 rounded-full bg-white p-0.5 text-red-500 opacity-0 shadow ring-1 ring-gray-200 transition-opacity group-hover:opacity-100"
-                          >
-                            <XMarkIcon className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ))}
-                      {newGalleryPreviews.map((item, i) => (
-                        <div key={`new-${i}-${item.file.name}`} className="group relative">
-                          <img src={item.url} alt="New gallery image" className="h-20 w-full rounded border-2 border-primary-400 object-cover" />
-                          <span className="absolute left-1 top-1 rounded bg-primary-600 px-1 py-0.5 text-[9px] font-semibold uppercase text-white">New</span>
-                          <button
-                            type="button"
-                            onClick={() => removeNewGalleryImage(i)}
-                            title="Do not upload this one"
-                            className="absolute -right-1.5 -top-1.5 rounded-full bg-white p-0.5 text-red-500 opacity-0 shadow ring-1 ring-gray-200 transition-opacity group-hover:opacity-100"
-                          >
-                            <XMarkIcon className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <p className="mt-2 text-xs text-gray-400">
-                    {existingGalleryImages.length} saved
-                    {newGalleryPreviews.length > 0 && `, ${newGalleryPreviews.length} to upload on save`}
-                  </p>
+                  <ImageListField
+                    label="Gallery Images"
+                    hint="Shown in the gallery on the hotel page. New pictures are added to the ones already there — use the cross on a photo to take it out."
+                    value={existingGalleryImages}
+                    onChange={(urls) => setHotelForm((prev) => ({ ...prev, galleryImages: urls.join(', ') }))}
+                  />
+                  <p className="mt-2 text-xs text-gray-400">{existingGalleryImages.length} saved</p>
                 </div>
 
                 {/* ── Descriptions ── */}
@@ -1685,23 +1502,13 @@ export default function HotelsPage() {
                   <textarea rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none" placeholder="Describe the dining experience at this hotel" value={hotelForm.diningDescription} onChange={field('diningDescription')} />
                 </div>
 
-                <div className="col-span-2 grid gap-4 lg:grid-cols-[180px,1fr]">
-                  <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3">
-                    <p className="mb-2 text-xs font-medium text-gray-500 uppercase tracking-wide">Dining Background Image</p>
-                    {diningImagePreview ? (
-                      <img src={diningImagePreview} alt="Dining" className="h-32 w-full rounded object-cover" />
-                    ) : (
-                      <div className="flex h-32 items-center justify-center rounded bg-white text-gray-300">
-                        <PhotoIcon className="h-10 w-10" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col justify-center">
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Upload Dining Background Image</label>
-                    <p className="text-xs text-gray-400 mb-2">Full-width background image for the Dining section on the hotel page</p>
-                    <input type="file" accept="image/*" className="block w-full text-sm text-gray-600 file:mr-3 file:py-1 file:px-3 file:rounded file:border file:border-gray-300 file:bg-white file:text-sm file:text-gray-700 hover:file:bg-gray-50"
-                      onChange={(e) => handleSingleImageChange(e, diningImagePreview, setDiningImageFile, setDiningImagePreview, hotelForm.diningImage ? getApiAssetUrl(hotelForm.diningImage) : '')} />
-                  </div>
+                <div className="col-span-2">
+                  <ImageField
+                    label="Dining Background Image"
+                    hint="Full-width background image for the Dining section on the hotel page"
+                    value={hotelForm.diningImage}
+                    onChange={(url) => setHotelForm((prev) => ({ ...prev, diningImage: url }))}
+                  />
                 </div>
 
 
@@ -1764,23 +1571,13 @@ export default function HotelsPage() {
                   <textarea rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none" placeholder="Describe business and events facilities" value={hotelForm.businessDescription} onChange={field('businessDescription')} />
                 </div>
 
-                <div className="col-span-2 grid gap-4 lg:grid-cols-[180px,1fr]">
-                  <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3">
-                    <p className="mb-2 text-xs font-medium text-gray-500 uppercase tracking-wide">Business Background Image</p>
-                    {businessImagePreview ? (
-                      <img src={businessImagePreview} alt="Business" className="h-32 w-full rounded object-cover" />
-                    ) : (
-                      <div className="flex h-32 items-center justify-center rounded bg-white text-gray-300">
-                        <PhotoIcon className="h-10 w-10" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col justify-center">
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Upload Business Background Image</label>
-                    <p className="text-xs text-gray-400 mb-2">Full-width background image for the Business & Events section on the hotel page</p>
-                    <input type="file" accept="image/*" className="block w-full text-sm text-gray-600 file:mr-3 file:py-1 file:px-3 file:rounded file:border file:border-gray-300 file:bg-white file:text-sm file:text-gray-700 hover:file:bg-gray-50"
-                      onChange={(e) => handleSingleImageChange(e, businessImagePreview, setBusinessImageFile, setBusinessImagePreview, hotelForm.businessImage ? getApiAssetUrl(hotelForm.businessImage) : '')} />
-                  </div>
+                <div className="col-span-2">
+                  <ImageField
+                    label="Business Background Image"
+                    hint="Full-width background image for the Business & Events section on the hotel page"
+                    value={hotelForm.businessImage}
+                    onChange={(url) => setHotelForm((prev) => ({ ...prev, businessImage: url }))}
+                  />
                 </div>
                 {/* The button on this section was written into the site: every
                     hotel showed the same words and it went nowhere. */}
@@ -1832,23 +1629,13 @@ export default function HotelsPage() {
                   <textarea rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none" placeholder="Describe accessibility features and commitments" value={hotelForm.accessibilityText} onChange={field('accessibilityText')} />
                 </div>
 
-                <div className="col-span-2 grid gap-4 lg:grid-cols-[180px,1fr]">
-                  <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3">
-                    <p className="mb-2 text-xs font-medium text-gray-500 uppercase tracking-wide">Accessibility Image</p>
-                    {accessibilityImagePreview ? (
-                      <img src={accessibilityImagePreview} alt="Accessibility" className="h-32 w-full rounded object-cover" />
-                    ) : (
-                      <div className="flex h-32 items-center justify-center rounded bg-white text-gray-300">
-                        <PhotoIcon className="h-10 w-10" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col justify-center">
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Upload Accessibility Image</label>
-                    <p className="text-xs text-gray-400 mb-2">Image shown in the Accessibility section at the bottom of the hotel page</p>
-                    <input type="file" accept="image/*" className="block w-full text-sm text-gray-600 file:mr-3 file:py-1 file:px-3 file:rounded file:border file:border-gray-300 file:bg-white file:text-sm file:text-gray-700 hover:file:bg-gray-50"
-                      onChange={(e) => handleSingleImageChange(e, accessibilityImagePreview, setAccessibilityImageFile, setAccessibilityImagePreview, hotelForm.accessibilityImage ? getApiAssetUrl(hotelForm.accessibilityImage) : '')} />
-                  </div>
+                <div className="col-span-2">
+                  <ImageField
+                    label="Accessibility Image"
+                    hint="Image shown in the Accessibility section at the bottom of the hotel page"
+                    value={hotelForm.accessibilityImage}
+                    onChange={(url) => setHotelForm((prev) => ({ ...prev, accessibilityImage: url }))}
+                  />
                 </div>
 
               </div>

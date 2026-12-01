@@ -123,9 +123,11 @@ export default function MediaPicker({
       return
     }
 
-    // Caught here as well as by the API: a file refused before it is sent
-    // saves the person a long upload that was never going to be kept.
-    if (file.size > limitMb * 1024 * 1024) {
+    // Only videos are refused on their size here. A picture is shrunk first
+    // and judged on what comes out of that: a 12 MB camera file leaves the
+    // browser at a few hundred kilobytes, and turning it away for the size it
+    // arrived at is the bug this whole path exists to avoid.
+    if (kind === 'video' && file.size > limitMb * 1024 * 1024) {
       const mb = Math.round((file.size / 1024 / 1024) * 10) / 10
       setError(`That file is ${mb} MB. The limit is ${limitMb} MB — it can be changed in Settings → Uploads.`)
       return
