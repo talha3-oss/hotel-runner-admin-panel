@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { PlusIcon, PencilIcon, TrashIcon, PhotoIcon, ChevronUpIcon, ChevronDownIcon } from '@heroicons/react/24/outline'
-import { fetchHotels, updateHotel, fetchAdminRooms, Hotel, getApiAssetUrl } from '../../../lib/api'
+import { fetchHotels, updateHotel, fetchAdminRooms, fetchAdminRoomTypes, RoomTypeOption, Hotel, getApiAssetUrl } from '../../../lib/api'
 import { CURRENCY, formatMoneyExact } from '../../../lib/currency'
 import ImageField from '../../../components/ImageField'
 
@@ -19,6 +19,11 @@ interface Extra {
    *  is what every extra written before 2026-11-10 is -- so none of them had
    *  to be edited when add-ons started belonging to rooms. */
   rooms: string[]
+  /** The rate plan codes this add-on is sold on. Empty means every plan --
+   *  which is what every extra written before 2026-12-01 is. Breakfast is
+   *  the reason it exists: it is worth selling on Room Only and is already
+   *  in the price on Bed & Breakfast. */
+  plans: string[]
 }
 
 /** One line per room code, not per Room row: a room type is sold on several
@@ -35,6 +40,7 @@ type ExtraFormData = {
   priceType: 'per booking' | 'per adult per day'
   image: string
   rooms: string[]
+  plans: string[]
 }
 
 const EMPTY_FORM: ExtraFormData = {
@@ -44,6 +50,7 @@ const EMPTY_FORM: ExtraFormData = {
   priceType: 'per booking',
   image: '',
   rooms: [],
+  plans: [],
 }
 
 const codesOf = (raw: unknown): string[] => {
@@ -78,6 +85,7 @@ const toExtras = (raw: unknown): Extra[] => {
           : 'per booking',
         image: typeof r.image === 'string' ? r.image : '',
         rooms: codesOf(r.rooms),
+        plans: codesOf(r.plans),
       } as Extra
     })
     .filter((e): e is Extra => e !== null)
@@ -95,6 +103,9 @@ export default function ExtrasPage() {
   const [formData, setFormData] = useState<ExtraFormData>(EMPTY_FORM)
   const [formError, setFormError] = useState('')
   const [allRooms, setAllRooms] = useState<(RoomChoice & { hotelId: string })[]>([])
+  // Rate plans are set up once for the whole site, not per hotel, so this is
+  // one list however many properties there are.
+  const [ratePlans, setRatePlans] = useState<{ code: string; name: string }[]>([])
 
   const loadHotels = useCallback(async () => {
     const token = localStorage.getItem('adminToken')
@@ -141,6 +152,28 @@ export default function ExtrasPage() {
           list.push({ code, name: String(row.name || code), hotelId })
         }
         setAllRooms(list)
+      })
+      .catch(() => {})
+    return () => { live = false }
+  }, [])
+
+  // The rate plans an add-on may be tied to. Derived plans are left out:
+  // they are a name typed on a room with no Rate Plan row behind it, so they
+  // have no code to store and nothing stable to match on later.
+  useEffect(() => {
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    let live = true
+    fetchAdminRoomTypes(token)
+      .then((result) => {
+        if (!live || !result?.success) return
+        const list: { code: string; name: string }[] = []
+        for (const plan of (result.roomTypes || []) as RoomTypeOption[]) {
+          const code = String(plan.key || '').trim().toUpperCase()
+          if (plan.derived || !code || list.some((p) => p.code === code)) continue
+          list.push({ code, name: plan.name })
+        }
+        setRatePlans(list)
       })
       .catch(() => {})
     return () => { live = false }
@@ -206,6 +239,7 @@ export default function ExtrasPage() {
       priceType: extra.priceType,
       image: extra.image,
       rooms: extra.rooms,
+      plans: extra.plans,
     })
     setFormError('')
     setShowModal(true)
@@ -233,6 +267,7 @@ export default function ExtrasPage() {
       priceType: formData.priceType,
       image: formData.image.trim(),
       rooms: codesOf(formData.rooms),
+      plans: codesOf(formData.plans),
     }
 
     const nextExtras = editingExtra
@@ -308,6 +343,7 @@ export default function ExtrasPage() {
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Price</th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Type</th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Rooms</th>
+                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Rate plans</th>
                 <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">Actions</th>
               </tr>
             </thead>
@@ -370,6 +406,13 @@ export default function ExtrasPage() {
                           .map((code) => hotelRooms.find((r) => r.code === code)?.name || code)
                           .join(', ')}
                   </td>
+                  <td className="px-6 py-4 text-sm text-gray-500">
+                    {extra.plans.length === 0
+                      ? <span className="text-gray-400">All plans</span>
+                      : extra.plans
+                          .map((code) => ratePlans.find((p) => p.code === code)?.name || code)
+                          .join(', ')}
+                  </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end gap-3">
                       <button onClick={() => openEditModal(extra)} className="text-blue-600 hover:text-blue-800" title="Edit">
@@ -384,7 +427,7 @@ export default function ExtrasPage() {
               ))}
               {extras.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-6 py-10 text-center text-sm text-gray-500">
+                  <td colSpan={9} className="px-6 py-10 text-center text-sm text-gray-500">
                     No extras yet for this hotel. Add your first one above.
                   </td>
                 </tr>
@@ -501,6 +544,46 @@ export default function ExtrasPage() {
                       {formData.rooms.length === 0
                         ? 'None ticked — offered with every room.'
                         : `Offered only with ${formData.rooms.length} of ${hotelRooms.length} rooms.`}
+                    </p>
+                  </>
+                )}
+              </div>
+
+              {/* Which rate plans sell it. Breakfast is the case this is for:
+                  worth offering on Room Only and already in the price on Bed
+                  & Breakfast. Nothing ticked is every plan, said in words for
+                  the same reason as the rooms above. */}
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">Rate plans</label>
+                {ratePlans.length === 0 ? (
+                  <p className="rounded-md border border-dashed border-gray-200 px-3 py-2 text-sm text-gray-500">
+                    No rate plans with a code yet, so this add-on is offered on all of them.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-md border border-gray-200 px-3 py-2">
+                      {ratePlans.map((plan) => (
+                        <label key={plan.code} className="flex items-center gap-2 text-sm text-gray-700">
+                          <input
+                            type="checkbox"
+                            checked={formData.plans.includes(plan.code)}
+                            onChange={() => setFormData((prev) => ({
+                              ...prev,
+                              plans: prev.plans.includes(plan.code)
+                                ? prev.plans.filter((c) => c !== plan.code)
+                                : [...prev.plans, plan.code],
+                            }))}
+                            className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                          />
+                          <span className="truncate">{plan.name}</span>
+                          <span className="text-xs text-gray-400">{plan.code}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-xs text-gray-500">
+                      {formData.plans.length === 0
+                        ? 'None ticked — offered on every rate plan.'
+                        : `Offered only on ${formData.plans.length} of ${ratePlans.length} rate plans.`}
                     </p>
                   </>
                 )}
