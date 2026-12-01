@@ -168,4 +168,20 @@ export async function shrinkImageFile(file: File, limitBytes?: number): Promise<
   return best
 }
 
+/** Under this on the long edge, a picture will be drawn larger than it is.
+ *  A room photograph fills most of a laptop screen and is asked for at twice
+ *  that on a retina display; every room picture on the site arrived at about
+ *  1000px, which is where the blur came from. */
+export const SHARP_ENOUGH = 1600
+
+/** The long edge of a picture, or null when the browser cannot read it. */
+export async function imageLongEdge(file: File): Promise<number | null> {
+  if (!/^image\//i.test(file.type) || /svg/i.test(file.type)) return null
+  const decoded = await decode(file)
+  if (!decoded) return null
+  decoded.bitmap?.close()
+  const edge = Math.max(decoded.width, decoded.height)
+  return edge > 0 ? edge : null
+}
+
 export const SHRINK_MAX_EDGE = MAX_EDGE

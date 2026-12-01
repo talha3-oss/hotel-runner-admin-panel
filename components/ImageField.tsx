@@ -9,6 +9,7 @@ import {
 } from '@heroicons/react/24/outline'
 import MediaPicker from './MediaPicker'
 import { getApiAssetUrl, getUploadLimits, uploadMedia } from '../lib/api'
+import { SHARP_ENOUGH, imageLongEdge } from '../lib/imageShrink'
 
 // One way to put a picture in a field, everywhere in the panel.
 //
@@ -25,24 +26,43 @@ import { getApiAssetUrl, getUploadLimits, uploadMedia } from '../lib/api'
 /** What a picked file is reported as: the stored path, not a full URL. */
 type Picked = (url: string) => void
 
+/** Said after the upload, not instead of it: the picture is saved either way.
+ *  It is here because a screenshot of a photograph looks perfect in this
+ *  panel, where it is drawn 130px wide, and soft on the website, where the
+ *  same file fills half a screen. */
+export function smallPictureNote(edge: number | null) {
+  if (edge === null || edge >= SHARP_ENOUGH) return ''
+  return `Saved, but this picture is only ${edge}px across. The website draws room and `
+    + `hero pictures much larger than that, so it will look soft. `
+    + `${SHARP_ENOUGH}px or more on the long side is what they want.`
+}
+
 function useUpload(onPicked: Picked, allowSvg?: boolean) {
   const [busy, setBusy] = useState(false)
   const [percent, setPercent] = useState<number | null>(0)
   const [error, setError] = useState('')
+  const [note, setNote] = useState('')
 
   const send = async (file: File | undefined | null) => {
     if (!file) return
     setBusy(true)
     setPercent(0)
     setError('')
+    setNote('')
     const limits = await getUploadLimits()
+    // Measured before the shrink, which is the size the person actually has.
+    const edge = await imageLongEdge(file).catch(() => null)
     const result = await uploadMedia(file, setPercent, limits.image, allowSvg)
     setBusy(false)
-    if (result.success && result.data?.fileUrl) onPicked(result.data.fileUrl)
-    else setError(result.message || 'Could not upload that picture.')
+    if (result.success && result.data?.fileUrl) {
+      onPicked(result.data.fileUrl)
+      setNote(smallPictureNote(edge))
+    } else {
+      setError(result.message || 'Could not upload that picture.')
+    }
   }
 
-  return { busy, percent, error, setError, send }
+  return { busy, percent, error, setError, note, send }
 }
 
 /** The two buttons, and the file input behind the first of them. */
@@ -132,7 +152,7 @@ export default function ImageField({
   previewClass?: string
 }) {
   const [picking, setPicking] = useState(false)
-  const { busy, percent, error, setError, send } = useUpload((url) => onChange(url), allowSvg)
+  const { busy, percent, error, setError, note, send } = useUpload((url) => onChange(url), allowSvg)
 
   return (
     <div>
@@ -169,6 +189,7 @@ export default function ImageField({
           )}
           {busy && <Progress percent={percent} />}
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+          {note && <p className="mt-2 text-xs text-amber-700">{note}</p>}
         </div>
       </div>
 
@@ -198,6 +219,7 @@ export function ImageListField({
 }) {
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState('')
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [percent, setPercent] = useState<number | null>(0)
   const [done, setDone] = useState(0)
@@ -215,17 +237,22 @@ export function ImageListField({
     if (list.length === 0) return
     setBusy(true)
     setError('')
+    setNote('')
     setTotal(list.length)
     const limits = await getUploadLimits()
     const added: string[] = []
+    let smallest: number | null = null
     for (let i = 0; i < list.length; i += 1) {
       setDone(i)
       setPercent(0)
+      const edge = await imageLongEdge(list[i]).catch(() => null)
+      if (edge !== null && (smallest === null || edge < smallest)) smallest = edge
       const result = await uploadMedia(list[i], setPercent, limits.image)
       if (result.success && result.data?.fileUrl) added.push(result.data.fileUrl)
       else setError(result.message || `Could not upload ${list[i].name}.`)
     }
     setBusy(false)
+    setNote(added.length ? smallPictureNote(smallest) : '')
     setTotal(0)
     if (added.length) onChange([...value, ...added.filter((u) => !value.includes(u))])
   }
@@ -251,6 +278,7 @@ export function ImageListField({
         </>
       )}
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {note && <p className="mt-2 text-xs text-amber-700">{note}</p>}
 
       {value.length > 0 && (
         <div className="mt-3 grid grid-cols-3 gap-2 md:grid-cols-5">

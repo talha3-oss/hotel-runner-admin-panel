@@ -19,6 +19,8 @@ import {
   DEFAULT_UPLOAD_LIMITS,
   GalleryFile,
 } from '../lib/api'
+import { imageLongEdge } from '../lib/imageShrink'
+import { smallPictureNote } from './ImageField'
 
 // Choosing a picture or a video, from one place.
 //
@@ -137,6 +139,8 @@ export default function MediaPicker({
     setPercent(0)
     setError('')
     setSlowWarning('')
+    // Measured before the shrink: the size the person actually has.
+    const edge = kind === 'video' ? null : await imageLongEdge(file).catch(() => null)
     const result = await uploadMedia(file, setPercent, limitMb, allowSvg)
     setUploading(false)
 
@@ -151,6 +155,15 @@ export default function MediaPicker({
           `at our server's speed that is roughly ${Math.round(mb / 1.5)} seconds on a fast connection, and longer on a phone. ` +
           `Under 15 MB is what a background video wants: trim it to 10–15 seconds and compress it.`
         )
+        onPick(result.data.fileUrl)
+        return
+      }
+      // A picture too small for the page it is going on is saved and said
+      // so, rather than refused: the person may have nothing better, and the
+      // picker closing silently is how a soft hero gets onto the site.
+      const small = smallPictureNote(edge)
+      if (small) {
+        setSlowWarning(small)
         onPick(result.data.fileUrl)
         return
       }
