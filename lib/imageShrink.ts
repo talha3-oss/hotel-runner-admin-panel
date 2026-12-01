@@ -31,10 +31,13 @@ const FLOOR_BYTES = 200 * 1024
  *  canvas would flatten it to one frame; SVG because it is not a raster. */
 const RASTER = /^image\/(jpeg|png|webp|avif)$/i
 
-/** Tried in order when the first encode is still over the limit. Dropping
- *  quality costs less than dropping pixels, so quality goes first. */
-const QUALITY_STEPS = [0.82, 0.72, 0.62]
-const EDGE_STEPS = [MAX_EDGE, 1920, 1600]
+/** How far quality may fall below what the owner asked for, when the file is
+ *  over the limit at the quality they wanted. Dropping quality costs less
+ *  than dropping pixels, so quality goes first. */
+const QUALITY_DROPS = [0, 10, 20]
+
+/** And then the picture itself gets smaller, in that order. */
+const EDGE_DROPS = [1, 0.75, 0.62]
 
 type Decoded = { bitmap: ImageBitmap | null; image: HTMLImageElement | null; width: number; height: number }
 
@@ -99,7 +102,13 @@ const toBlob = (canvas: HTMLCanvasElement, type: string, quality: number) =>
  * own setting. When it is given, quality and then size are stepped down until
  * the file fits or the steps run out; without it one pass is enough.
  */
-export async function shrinkImageFile(file: File, limitBytes?: number): Promise<File> {
+export async function shrinkImageFile(
+  file: File,
+  limitBytes?: number,
+  /** What Settings → Uploads asks for, 50–95. */
+  quality = 82,
+  maxEdge = MAX_EDGE
+): Promise<File> {
   if (typeof document === 'undefined') return file
   if (!RASTER.test(file.type)) return file
 
@@ -111,7 +120,7 @@ export async function shrinkImageFile(file: File, limitBytes?: number): Promise<
   const longest = Math.max(decoded.width, decoded.height)
 
   // Small, correctly sized and within the limit: nothing left to give.
-  if (longest <= MAX_EDGE && file.size < FLOOR_BYTES && !overLimit) {
+  if (longest <= maxEdge && file.size < FLOOR_BYTES && !overLimit) {
     decoded.bitmap?.close()
     return file
   }
@@ -126,7 +135,8 @@ export async function shrinkImageFile(file: File, limitBytes?: number): Promise<
   let best: File | null = null
 
   try {
-    for (const edge of EDGE_STEPS) {
+    for (const drop of EDGE_DROPS) {
+      const edge = Math.max(480, Math.round(maxEdge * drop))
       const scale = Math.min(1, edge / longest)
       const width = Math.max(1, Math.round(decoded.width * scale))
       const height = Math.max(1, Math.round(decoded.height * scale))
@@ -141,8 +151,9 @@ export async function shrinkImageFile(file: File, limitBytes?: number): Promise<
       const type = file.type === 'image/png' && hasAlpha(ctx, width, height) ? 'image/png' : 'image/jpeg'
       const name = file.name.replace(/\.[^.]+$/, '') + (type === 'image/png' ? '.png' : '.jpg')
 
-      for (const quality of QUALITY_STEPS) {
-        const blob = await toBlob(canvas, type, quality)
+      for (const step of QUALITY_DROPS) {
+        const q = Math.max(0.4, (quality - step) / 100)
+        const blob = await toBlob(canvas, type, q)
         if (!blob) continue
         if (!best || blob.size < best.size) {
           best = new File([blob], name, { type, lastModified: file.lastModified })

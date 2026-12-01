@@ -12,7 +12,7 @@ import {
 import {
   getAdminMe, updateAdminMe,
   fetchSiteSettings, saveSiteSettings, uploadHomepageSectionImage, getApiAssetUrl,
-  fetchUploadLimits, saveUploadLimits, clearUploadLimitsCache, DEFAULT_UPLOAD_LIMITS, UploadLimits,
+  fetchUploadLimits, saveUploadLimits, clearUploadLimitsCache, DEFAULT_UPLOAD_LIMITS, UploadLimits, UploadRange,
   fetchBookingPolicy, saveBookingPolicy, DEFAULT_BOOKING_POLICY, BookingPolicy,
   fetchCancellationPolicy, saveCancellationPolicy, DEFAULT_CANCELLATION_POLICY, CancellationPolicy,
   fetchPassportRetention, savePassportRetention, runPassportPurge,
@@ -1084,6 +1084,10 @@ export default function SettingsPage() {
   // ── Upload limits ──────────────────────────────────────────────────────
   const [limits, setLimits] = useState<UploadLimits>(DEFAULT_UPLOAD_LIMITS)
   const [limitsMax, setLimitsMax] = useState(190)
+  // The ends of the two sliders come from the API rather than being written
+  // here, so one place decides what is allowed.
+  const [qualityRange, setQualityRange] = useState<UploadRange>({ min: 50, max: 95, default: 82 })
+  const [edgeRange, setEdgeRange] = useState<UploadRange>({ min: 1600, max: 4096, default: 2560 })
   const [limitsDirty, setLimitsDirty] = useState(false)
   const [limitsSaving, setLimitsSaving] = useState(false)
   const [limitsLoaded, setLimitsLoaded] = useState(false)
@@ -1097,6 +1101,8 @@ export default function SettingsPage() {
       .then(r => {
         if (r.success && r.limits) setLimits(r.limits)
         if (r.maxMb) setLimitsMax(r.maxMb)
+        if (r.quality) setQualityRange(r.quality)
+        if (r.maxEdge) setEdgeRange(r.maxEdge)
         setLimitsLoaded(true)
         setLimitsDirty(false)
       })
@@ -1116,7 +1122,7 @@ export default function SettingsPage() {
         if (r.limits) setLimits(r.limits)
         clearUploadLimitsCache()
         setLimitsDirty(false)
-        setLimitsMsg({ ok: true, text: 'Saved. New uploads use these sizes straight away.' })
+        setLimitsMsg({ ok: true, text: 'Saved. New uploads use these straight away — pictures already on the server are not changed.' })
       } else {
         setLimitsMsg({ ok: false, text: r.message || 'Could not save the limits.' })
       }
@@ -1577,6 +1583,75 @@ export default function SettingsPage() {
                 </div>
               </div>
 
+              {/* ── Picture quality ─────────────────────────────────────
+                  Two numbers, not one. "Compression percentage" cannot be
+                  set: how much a given picture saves at a given quality
+                  depends entirely on what is in it -- a flat graphic saves
+                  far more than a sandstorm. Quality is the part that can be
+                  asked for, and size is the part that decides whether the
+                  site has to stretch the picture to fill a hero. */}
+              <div className="rounded-xl border border-gray-200 p-4">
+                <p className="text-sm font-medium text-gray-700">Picture quality</p>
+                <p className="mt-0.5 text-xs text-gray-400">
+                  Applied to every picture as it is uploaded, in the browser and again on the
+                  server. Pictures already on the site are not touched.
+                </p>
+
+                <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div>
+                    <div className="flex items-baseline justify-between">
+                      <label className="text-sm text-gray-700" htmlFor="limitQuality">Quality</label>
+                      <span className="font-mono text-sm text-gray-900">{limits.quality}</span>
+                    </div>
+                    <input
+                      id="limitQuality"
+                      type="range"
+                      min={qualityRange.min}
+                      max={qualityRange.max}
+                      step={1}
+                      value={limits.quality}
+                      onChange={(e) => editLimit('quality', e.target.value)}
+                      className="mt-2 h-1.5 w-full cursor-pointer accent-primary-600"
+                    />
+                    <div className="mt-1 flex justify-between text-[11px] text-gray-400">
+                      <span>{qualityRange.min} · smallest files</span>
+                      <span>{qualityRange.max} · sharpest</span>
+                    </div>
+                    <p className="mt-2 text-xs text-gray-400">
+                      {qualityRange.default} is the default and is hard to tell from the original on
+                      a photograph. Below about 70 the sky and other smooth areas start to band;
+                      above 90 the files grow quickly for very little you can see.
+                    </p>
+                  </div>
+
+                  <div>
+                    <div className="flex items-baseline justify-between">
+                      <label className="text-sm text-gray-700" htmlFor="limitEdge">Largest side kept</label>
+                      <span className="font-mono text-sm text-gray-900">{limits.maxEdge}px</span>
+                    </div>
+                    <input
+                      id="limitEdge"
+                      type="range"
+                      min={edgeRange.min}
+                      max={edgeRange.max}
+                      step={64}
+                      value={limits.maxEdge}
+                      onChange={(e) => editLimit('maxEdge', e.target.value)}
+                      className="mt-2 h-1.5 w-full cursor-pointer accent-primary-600"
+                    />
+                    <div className="mt-1 flex justify-between text-[11px] text-gray-400">
+                      <span>{edgeRange.min}px</span>
+                      <span>{edgeRange.max}px</span>
+                    </div>
+                    <p className="mt-2 text-xs text-gray-400">
+                      A picture larger than this is scaled down to it; a smaller one is never
+                      enlarged. {edgeRange.default}px covers a full-width hero on a retina screen,
+                      which is the largest thing the site draws.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                 <p className="font-medium">The most that can be set is {limitsMax} MB.</p>
                 <p className="mt-1 text-xs">
@@ -1592,7 +1667,7 @@ export default function SettingsPage() {
                 disabled={limitsSaving || !limitsDirty}
                 className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
               >
-                {limitsSaving ? 'Saving…' : 'Save Limits'}
+                {limitsSaving ? 'Saving…' : 'Save Upload Settings'}
               </button>
             </form>
           )}

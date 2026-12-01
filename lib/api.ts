@@ -946,7 +946,19 @@ export async function openPassport(
   }
 }
 
-export interface UploadLimits { image: number; video: number }
+export interface UploadLimits {
+  /** Megabytes. */
+  image: number
+  video: number
+  /** How hard a picture is squeezed, 50–95. Not a "compression percentage":
+   *  how much a given picture saves depends on what is in it. */
+  quality: number
+  /** The longest side a stored picture may keep. */
+  maxEdge: number
+}
+
+/** The ends of the two sliders, as the API reports them. */
+export interface UploadRange { min: number; max: number; default: number }
 
 export interface UploadLimitsResult {
   success: boolean
@@ -955,11 +967,13 @@ export interface UploadLimitsResult {
   /** The ceiling the panel cannot raise: the proxy in front of the API
    *  refuses a larger body before the app ever sees it. */
   maxMb?: number
-  minMb?: UploadLimits
+  minMb?: { image: number; video: number }
   defaults?: UploadLimits
+  quality?: UploadRange
+  maxEdge?: UploadRange
 }
 
-export const DEFAULT_UPLOAD_LIMITS: UploadLimits = { image: 5, video: 60 }
+export const DEFAULT_UPLOAD_LIMITS: UploadLimits = { image: 5, video: 60, quality: 82, maxEdge: 2560 }
 
 export async function fetchUploadLimits(token: string): Promise<UploadLimitsResult> {
   const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/uploads`, {
@@ -969,7 +983,10 @@ export async function fetchUploadLimits(token: string): Promise<UploadLimitsResu
   return res.json()
 }
 
-export async function saveUploadLimits(token: string, limits: UploadLimits): Promise<UploadLimitsResult> {
+export async function saveUploadLimits(
+  token: string,
+  limits: Partial<UploadLimits>
+): Promise<UploadLimitsResult> {
   const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/uploads`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -1046,9 +1063,14 @@ export async function uploadMedia(
   // saving later rather than only the server's half of it.
   const originalBytes = file.size
 
+  let browserEncoded = false
+
   if (!video) {
-    const ceiling = (limitMb ?? (await getUploadLimits()).image) * 1024 * 1024
-    file = await shrinkImageFile(file, ceiling)
+    const settings = await getUploadLimits()
+    const ceiling = (limitMb ?? settings.image) * 1024 * 1024
+    const shrunk = await shrinkImageFile(file, ceiling, settings.quality, settings.maxEdge)
+    browserEncoded = shrunk !== file
+    file = shrunk
     if (file.size > ceiling) {
       const mb = Math.round((file.size / 1024 / 1024) * 10) / 10
       return {
@@ -1067,6 +1089,9 @@ export async function uploadMedia(
     xhr.open('POST', url)
     xhr.setRequestHeader('Authorization', `Bearer ${localStorage.getItem('adminToken') || ''}`)
     xhr.setRequestHeader('X-Original-Bytes', String(originalBytes))
+    // Already re-encoded here, so the server should not do it a second time:
+    // the bytes a second pass saves are the detail the first one left.
+    if (browserEncoded) xhr.setRequestHeader('X-Browser-Encoded', '1')
     // Content-Type is left alone on purpose: the browser has to set the
     // multipart boundary itself.
 
