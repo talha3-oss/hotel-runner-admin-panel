@@ -224,6 +224,22 @@ export function ImageListField({
   const [percent, setPercent] = useState<number | null>(0)
   const [done, setDone] = useState(0)
   const [total, setTotal] = useState(0)
+  // Which tile is being carried, and which one it is currently over. Both
+  // are only for drawing; the list itself does not move until the drop.
+  const [carrying, setCarrying] = useState<number | null>(null)
+  const [over, setOver] = useState<number | null>(null)
+
+  /** The order is the order. The first picture is the cover on a room and
+   *  the first one in the strip on a hotel page, and until now the only way
+   *  to change either was to remove everything and add it back in the order
+   *  you wanted. */
+  const move = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || from >= value.length || to >= value.length) return
+    const next = value.slice()
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    onChange(next)
+  }
 
   // Appended, never assigned. Replacing the list is how adding one photo to a
   // gallery of twelve used to leave the hotel with one.
@@ -281,26 +297,82 @@ export function ImageListField({
       {note && <p className="mt-2 text-xs text-amber-700">{note}</p>}
 
       {value.length > 0 && (
-        <div className="mt-3 grid grid-cols-3 gap-2 md:grid-cols-5">
-          {value.map((path) => (
-            <div key={path} className="group relative">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={getApiAssetUrl(path)}
-                alt=""
-                className="h-20 w-full rounded border border-gray-200 object-cover"
-              />
-              <button
-                type="button"
-                onClick={() => onChange(value.filter((p) => p !== path))}
-                title="Remove from the gallery"
-                className="absolute -right-1.5 -top-1.5 rounded-full bg-white p-0.5 text-red-500 opacity-0 shadow ring-1 ring-gray-200 transition-opacity group-hover:opacity-100"
+        <>
+          <p className="mt-3 text-xs text-gray-400">
+            Drag a picture to put it somewhere else in the order
+            {value.length > 1 && ' — the first one is the cover'}.
+          </p>
+          <div className="mt-1.5 grid grid-cols-3 gap-2 md:grid-cols-5">
+            {value.map((path, i) => (
+              <div
+                key={path}
+                draggable
+                onDragStart={(e) => { setCarrying(i); e.dataTransfer.effectAllowed = 'move' }}
+                onDragEnd={() => { setCarrying(null); setOver(null) }}
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(i) }}
+                onDragLeave={() => setOver((prev) => (prev === i ? null : prev))}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  if (carrying !== null) move(carrying, i)
+                  setCarrying(null)
+                  setOver(null)
+                }}
+                className={`group relative cursor-grab rounded active:cursor-grabbing ${
+                  carrying === i ? 'opacity-40' : ''
+                } ${over === i && carrying !== null && carrying !== i ? 'ring-2 ring-primary-500' : ''}`}
               >
-                <XMarkIcon className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
-        </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={getApiAssetUrl(path)}
+                  alt=""
+                  draggable={false}
+                  className="h-20 w-full rounded border border-gray-200 object-cover"
+                />
+
+                {i === 0 && value.length > 1 && (
+                  <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white">
+                    Cover
+                  </span>
+                )}
+
+                {/* Dragging does not work on a touch screen without a good
+                    deal more than this, and the panel is used on one. These
+                    do the same job one step at a time. */}
+                {value.length > 1 && (
+                  <div className="pointer-events-none absolute inset-x-0 top-1 flex justify-between px-1 opacity-0 transition-opacity group-hover:opacity-100">
+                    <button
+                      type="button"
+                      onClick={() => move(i, i - 1)}
+                      disabled={i === 0}
+                      title="Move earlier"
+                      className="pointer-events-auto rounded bg-white/90 px-1 text-xs leading-5 text-gray-700 shadow ring-1 ring-gray-200 disabled:invisible"
+                    >
+                      ‹
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => move(i, i + 1)}
+                      disabled={i === value.length - 1}
+                      title="Move later"
+                      className="pointer-events-auto rounded bg-white/90 px-1 text-xs leading-5 text-gray-700 shadow ring-1 ring-gray-200 disabled:invisible"
+                    >
+                      ›
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => onChange(value.filter((p) => p !== path))}
+                  title="Remove from the gallery"
+                  className="absolute -right-1.5 -top-1.5 rounded-full bg-white p-0.5 text-red-500 opacity-0 shadow ring-1 ring-gray-200 transition-opacity group-hover:opacity-100"
+                >
+                  <XMarkIcon className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       {picking && (

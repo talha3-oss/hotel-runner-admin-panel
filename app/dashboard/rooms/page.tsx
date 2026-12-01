@@ -1000,7 +1000,7 @@ export default function RoomsPage() {
                 <div>
                   <ImageListField
                     label="Room Images"
-                    hint="The first picture is the cover. Upload new ones or take any already in the library; hover a photo to remove it."
+                    hint="Upload new ones or take any already in the library; hover a photo to remove it."
                     value={existingImages}
                     onChange={setExistingImages}
                   />
