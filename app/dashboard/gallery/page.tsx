@@ -28,6 +28,7 @@ import {
   fetchGalleryDetails,
 } from '../../../lib/api'
 import { UploadBar } from '../../../components/MediaPicker'
+import ConfirmDialog from '../../../components/ConfirmDialog'
 
 // The address of the API is not worked out here any more. This file read
 // NEXT_PUBLIC_API_BASE_URL while every other screen in the panel reads
@@ -81,6 +82,11 @@ export default function GalleryPage() {
   const [details, setDetails] = useState<GalleryDetails | null>(null)
   const [detailsLoading, setDetailsLoading] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
+  // Which file is being asked about, and whether the question has already
+  // been asked once -- the list is a few seconds old, so a file can be put
+  // to use between the page drawing it and the delete reaching the server.
+  const [pendingDelete, setPendingDelete] = useState<GalleryFile | null>(null)
+  const [askedTwice, setAskedTwice] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [percent, setPercent] = useState<number | null>(0)
   const [uploadLabel, setUploadLabel] = useState('')
@@ -176,36 +182,44 @@ export default function GalleryPage() {
     await load()
   }
 
-  const remove = async (file: GalleryFile) => {
-    const token = localStorage.getItem('adminToken')
-    if (!token) return
+  const remove = (file: GalleryFile) => {
+    setAskedTwice(false)
+    setPendingDelete(file)
+  }
 
-    const what = file.kind === 'video' ? 'video' : 'image'
-    const warning = file.inUse
-      ? `"${file.name}" is still being used on the site. Deleting it will leave a broken ${what} wherever it appears.\n\nDelete it anyway?`
-      : `Delete "${file.name}"? This cannot be undone.`
-    if (!confirm(warning)) return
+  const closeDelete = () => {
+    setPendingDelete(null)
+    setAskedTwice(false)
+  }
+
+  const confirmDelete = async () => {
+    const file = pendingDelete
+    const token = localStorage.getItem('adminToken')
+    if (!file || !token) return
 
     setDeleting(file.name)
     try {
-      let result = await deleteGalleryImage(token, file.folder, file.name, file.inUse)
+      const result = await deleteGalleryImage(token, file.folder, file.name, file.inUse || askedTwice)
 
-      // The list is a few seconds old, so an image can have been put to use
-      // since it was drawn. Rather than leave the person at a dead end with a
-      // message and no button, ask the question that was not asked before.
-      if (!result.success && result.inUse) {
-        if (!confirm(`"${file.name}" is being used on the site after all. Delete it anyway?`)) return
-        result = await deleteGalleryImage(token, file.folder, file.name, true)
+      // It was in use after all. Rather than leave the person at a dead end
+      // with a message and no button, the same dialog asks again -- with the
+      // warning it could not have shown the first time.
+      if (!result.success && result.inUse && !askedTwice) {
+        setAskedTwice(true)
+        return
       }
 
       if (result.success) {
+        closeDelete()
         setPreview(null)
         await load()
       } else {
         setError(result.message || 'Could not delete the image.')
+        closeDelete()
       }
     } catch {
       setError('Could not reach the server.')
+      closeDelete()
     } finally {
       setDeleting(null)
     }
@@ -528,6 +542,27 @@ export default function GalleryPage() {
           </div>
         </div>
       )}
+
+      {/* In the page rather than the browser's own box: it can name the file
+          it means, show why deleting it matters, and look like the rest of
+          the panel instead of like something has gone wrong. */}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={pendingDelete?.kind === 'video' ? 'Delete this video?' : 'Delete this picture?'}
+        lines={pendingDelete ? [<span key="n" className="break-all font-medium text-gray-700">{pendingDelete.name}</span>] : []}
+        warning={
+          askedTwice
+            ? 'It has been put to use on the site since this page was drawn. Deleting it now will leave a gap wherever it appears.'
+            : pendingDelete?.inUse
+              ? `This file is in use on the site. Deleting it leaves a broken ${pendingDelete.kind === 'video' ? 'video' : 'picture'} wherever it appears.`
+              : 'This cannot be undone.'
+        }
+        confirmLabel={askedTwice ? 'Delete it anyway' : 'Delete'}
+        tone="danger"
+        busy={deleting !== null}
+        onCancel={closeDelete}
+        onConfirm={confirmDelete}
+      />
     </div>
   )
 }
