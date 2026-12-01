@@ -1042,6 +1042,10 @@ export async function uploadMedia(
   // it lands. The second pass is the better one; this one exists because a
   // file over the limit never reaches it. Videos are left alone -- re-encoding
   // one in a browser tab is not a thing worth attempting.
+  // What it weighed before any of this, so the library can report the whole
+  // saving later rather than only the server's half of it.
+  const originalBytes = file.size
+
   if (!video) {
     const ceiling = (limitMb ?? (await getUploadLimits()).image) * 1024 * 1024
     file = await shrinkImageFile(file, ceiling)
@@ -1062,6 +1066,7 @@ export async function uploadMedia(
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url)
     xhr.setRequestHeader('Authorization', `Bearer ${localStorage.getItem('adminToken') || ''}`)
+    xhr.setRequestHeader('X-Original-Bytes', String(originalBytes))
     // Content-Type is left alone on purpose: the browser has to set the
     // multipart boundary itself.
 
