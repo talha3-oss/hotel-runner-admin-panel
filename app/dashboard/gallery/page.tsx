@@ -90,6 +90,11 @@ export default function GalleryPage() {
   const [uploading, setUploading] = useState(false)
   const [percent, setPercent] = useState<number | null>(0)
   const [uploadLabel, setUploadLabel] = useState('')
+  // Kept apart from the listing's own error, which load() clears every time
+  // it runs -- and it runs immediately after an upload, so a refusal was
+  // written and wiped in the same breath. That is the flash with nothing
+  // left behind.
+  const [uploadError, setUploadError] = useState('')
   const [limits, setLimits] = useState<UploadLimits>(DEFAULT_UPLOAD_LIMITS)
   const uploadRef = useRef<HTMLInputElement>(null)
 
@@ -153,17 +158,21 @@ export default function GalleryPage() {
     if (!files || files.length === 0) return
     const list = Array.from(files)
     setUploading(true)
-    setError('')
+    setUploadError('')
 
     const failed: string[] = []
     for (let i = 0; i < list.length; i += 1) {
       const file = list[i]
-      const limitMb = isVideoFile(file) ? limits.video : limits.image
+      const video = isVideoFile(file)
+      const limitMb = video ? limits.video : limits.image
 
-      // Refused before it is sent rather than after: on a slow connection a
-      // file that was never going to be kept can take minutes to find that
-      // out.
-      if (file.size > limitMb * 1024 * 1024) {
+      // Only a video is judged on the size it arrived at. A picture is shrunk
+      // first and judged on what comes out of that -- this turned away a
+      // 3.4 MB PNG against a 1 MB limit without ever shrinking it, which is
+      // exactly the step that would have brought it to 440 KB. The same
+      // photograph saved as a JPEG went through, which is what made it look
+      // like PNGs were broken.
+      if (video && file.size > limitMb * 1024 * 1024) {
         const mb = Math.round((file.size / 1024 / 1024) * 10) / 10
         failed.push(`${file.name}: ${mb} MB, over the ${limitMb} MB limit`)
         continue
@@ -177,9 +186,11 @@ export default function GalleryPage() {
 
     setUploading(false)
     setUploadLabel('')
-    if (failed.length) setError(failed.join(' · '))
     setPage(1)
+    // Reloaded first, because load() clears the listing's error -- and the
+    // upload's own message has to outlive that.
     await load()
+    if (failed.length) setUploadError(failed.join(' · '))
   }
 
   const remove = (file: GalleryFile) => {
@@ -257,7 +268,7 @@ export default function GalleryPage() {
             onChange={(e) => { upload(e.target.files); e.target.value = '' }}
           />
           <p className="mt-1 text-right text-xs text-gray-400">
-            Pictures to {limits.image} MB · videos to {limits.video} MB
+            Pictures are shrunk here first, to {limits.image} MB · videos to {limits.video} MB
           </p>
         </div>
       </div>
@@ -271,8 +282,10 @@ export default function GalleryPage() {
         </div>
       )}
 
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+      {(error || uploadError) && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {uploadError || error}
+        </div>
       )}
 
       {/* Search and folder filter */}
