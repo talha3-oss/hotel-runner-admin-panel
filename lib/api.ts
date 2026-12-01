@@ -2217,6 +2217,31 @@ export async function deleteGalleryImage(
 
 /** The small copy the grid shows. Public on purpose — the full-size file
  *  already is, and an <img> cannot carry a token. */
+/** Everything about one file, asked for when the panel opens it rather than
+ *  with the listing: dimensions mean opening the file, and the listing covers
+ *  every picture on the disk. */
+export interface GalleryDetails extends GalleryFile {
+  width: number | null
+  height: number | null
+  format: string | null
+  /** A PNG reduced to 256 colours. What the palette bug left behind, and not
+   *  something that can be undone -- only replaced. */
+  palette: boolean
+  shrunk: { before: number; after: number; reason: string | null; originalName: string | null } | null
+}
+
+export async function fetchGalleryDetails(
+  token: string,
+  folder: string,
+  name: string
+): Promise<{ success: boolean; file?: GalleryDetails; message?: string }> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/gallery/details/${encodeURIComponent(folder)}/${encodeURIComponent(name)}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }
+  )
+  return res.json()
+}
+
 export function galleryThumbUrl(file: { folder: string; name: string }, width = 320) {
   return `${API_BASE_URL}/api/v1/admin/gallery/thumb/${file.folder}/${file.name}?w=${width}`
 }

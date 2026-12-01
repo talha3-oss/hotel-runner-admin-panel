@@ -24,6 +24,8 @@ import {
   isVideoFile,
   UploadLimits,
   GalleryFile,
+  GalleryDetails,
+  fetchGalleryDetails,
 } from '../../../lib/api'
 import { UploadBar } from '../../../components/MediaPicker'
 
@@ -46,6 +48,21 @@ function formatDate(iso: string) {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** One line of the detail panel: what it is on the left, what it says on the
+ *  right, and an optional sentence under it for anything that needs more
+ *  than a value. */
+function Fact({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="py-2.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <dt className="shrink-0 text-xs uppercase tracking-wide text-gray-400">{label}</dt>
+        <dd className="min-w-0 break-words text-right text-sm text-gray-800">{value}</dd>
+      </div>
+      {hint && <p className="mt-0.5 text-right text-[11px] leading-snug text-gray-400">{hint}</p>}
+    </div>
+  )
+}
+
 export default function GalleryPage() {
   const [files, setFiles] = useState<GalleryFile[]>([])
   const [folders, setFolders] = useState<string[]>([])
@@ -59,12 +76,30 @@ export default function GalleryPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState<GalleryFile | null>(null)
+  // Fetched when a file is opened rather than with the listing: dimensions
+  // mean opening the file, and the listing covers every picture on the disk.
+  const [details, setDetails] = useState<GalleryDetails | null>(null)
+  const [detailsLoading, setDetailsLoading] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [percent, setPercent] = useState<number | null>(0)
   const [uploadLabel, setUploadLabel] = useState('')
   const [limits, setLimits] = useState<UploadLimits>(DEFAULT_UPLOAD_LIMITS)
   const uploadRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!preview) { setDetails(null); return }
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    let live = true
+    setDetails(null)
+    setDetailsLoading(true)
+    fetchGalleryDetails(token, preview.folder, preview.name)
+      .then((r) => { if (live && r.success && r.file) setDetails(r.file) })
+      .catch(() => {})
+      .finally(() => { if (live) setDetailsLoading(false) })
+    return () => { live = false }
+  }, [preview])
 
   // The search box asks the server, so it waits for a pause in typing rather
   // than sending a request per keystroke.
@@ -369,23 +404,11 @@ export default function GalleryPage() {
           onClick={() => setPreview(null)}
         >
           <div
-            className="max-h-full w-full max-w-3xl overflow-hidden rounded-2xl bg-white"
+            className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white md:flex-row"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4 border-b px-5 py-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-gray-900">{preview.name}</p>
-                <p className="flex items-center gap-1.5 text-xs text-gray-400">
-                  {preview.kind === 'video' && <VideoCameraIcon className="h-3.5 w-3.5" />}
-                  {preview.folder} · {formatBytes(preview.size)} · {formatDate(preview.uploadedAt)}
-                </p>
-              </div>
-              <button onClick={() => setPreview(null)} className="text-xl leading-none text-gray-400 hover:text-gray-700">
-                &times;
-              </button>
-            </div>
-
-            <div className="flex max-h-[60vh] items-center justify-center bg-gray-50">
+            {/* The picture, as large as the panel beside it allows. */}
+            <div className="flex min-h-[40vh] flex-1 items-center justify-center bg-gray-900/5 p-4 md:min-h-0">
               {preview.kind === 'video' ? (
                 <video
                   src={getApiAssetUrl(preview.url)}
@@ -393,43 +416,115 @@ export default function GalleryPage() {
                   autoPlay
                   muted
                   playsInline
-                  className="max-h-[60vh] w-auto"
+                  className="max-h-[80vh] w-auto max-w-full"
                 />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={galleryThumbUrl(preview, 800)}
+                  src={galleryThumbUrl(preview, 1200)}
                   alt={preview.name}
-                  className="max-h-[60vh] w-auto object-contain"
+                  className="max-h-[80vh] w-auto max-w-full object-contain"
                 />
               )}
             </div>
 
-            {preview.inUse && (
-              <div className="flex items-start gap-2 border-t bg-amber-50 px-5 py-3 text-sm text-amber-800">
-                <ExclamationTriangleIcon className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                <span>This file is in use on the site. Deleting it leaves a gap wherever it appears.</span>
+            {/* What it is. Everything here is read from the file itself when
+                it is opened, except the shrink, which is read from what the
+                upload wrote down at the time. */}
+            <aside className="flex w-full shrink-0 flex-col overflow-y-auto border-t border-gray-100 md:w-80 md:border-l md:border-t-0">
+              <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-5 py-3">
+                <p className="min-w-0 break-words text-sm font-semibold text-gray-900">{preview.name}</p>
+                <button
+                  onClick={() => setPreview(null)}
+                  className="shrink-0 text-xl leading-none text-gray-400 hover:text-gray-700"
+                  aria-label="Close"
+                >
+                  &times;
+                </button>
               </div>
-            )}
 
-            <div className="flex items-center justify-between gap-3 border-t px-5 py-3">
-              <a
-                href={getApiAssetUrl(preview.url)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900"
-              >
-                <ArrowTopRightOnSquareIcon className="h-4 w-4" /> Open full size
-              </a>
-              <button
-                onClick={() => remove(preview)}
-                disabled={deleting === preview.name}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
-              >
-                <TrashIcon className="h-4 w-4" />
-                {deleting === preview.name ? 'Deleting…' : 'Delete'}
-              </button>
-            </div>
+              <dl className="divide-y divide-gray-100 px-5 text-sm">
+                <Fact label="Folder" value={preview.folder} />
+                <Fact
+                  label="Type"
+                  value={details?.format
+                    ? details.format.toUpperCase()
+                    : preview.kind === 'video'
+                      ? 'Video'
+                      : (preview.name.split('.').pop() || '').toUpperCase()}
+                />
+                <Fact
+                  label="Dimensions"
+                  value={details?.width && details?.height
+                    ? `${details.width} × ${details.height}`
+                    : detailsLoading ? 'Reading…' : '—'}
+                />
+                <Fact label="File size" value={formatBytes(preview.size)} />
+                <Fact label="Uploaded" value={formatDate(preview.uploadedAt)} />
+                <Fact
+                  label="Compressed"
+                  value={
+                    detailsLoading
+                      ? 'Reading…'
+                      : details?.shrunk
+                        ? `${formatBytes(details.shrunk.before)} → ${formatBytes(details.shrunk.after)}`
+                        : 'Left as it was'
+                  }
+                  hint={
+                    details?.shrunk
+                      ? `${Math.max(0, Math.round((1 - details.shrunk.after / details.shrunk.before) * 100))}% smaller`
+                        + (details.shrunk.reason ? ` — ${details.shrunk.reason}` : '')
+                      : details
+                        ? 'Either it was already small enough, or it went up before this was recorded.'
+                        : undefined
+                  }
+                />
+              </dl>
+
+              {/* Two things worth saying loudly rather than as another row. */}
+              {details?.palette && (
+                <div className="mx-5 mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
+                  <ExclamationTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    This PNG holds only 256 colours — what the old upload bug left behind. It
+                    cannot be repaired; uploading the original again is the only fix.
+                  </span>
+                </div>
+              )}
+
+              {details && details.width !== null && details.width < 1600 && !details.palette && (
+                <div className="mx-5 mt-3 rounded-lg bg-gray-50 px-3 py-2.5 text-xs text-gray-600">
+                  Only {details.width}px across. The website draws room and hero pictures much
+                  larger than that, so this one will look soft there.
+                </div>
+              )}
+
+              {preview.inUse && (
+                <div className="mx-5 mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
+                  <ExclamationTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>This file is in use on the site. Deleting it leaves a gap wherever it appears.</span>
+                </div>
+              )}
+
+              <div className="mt-auto flex items-center justify-between gap-3 border-t border-gray-100 px-5 py-3">
+                <a
+                  href={getApiAssetUrl(preview.url)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900"
+                >
+                  <ArrowTopRightOnSquareIcon className="h-4 w-4" /> Open full size
+                </a>
+                <button
+                  onClick={() => remove(preview)}
+                  disabled={deleting === preview.name}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
+                >
+                  <TrashIcon className="h-4 w-4" />
+                  {deleting === preview.name ? 'Deleting…' : 'Delete'}
+                </button>
+              </div>
+            </aside>
           </div>
         </div>
       )}
