@@ -66,6 +66,34 @@ export default function PaymentsPage() {
   const [tab, setTab] = useState<'bookings' | 'holds' | 'unmatched'>('bookings')
   const limit = 20
 
+  // How many payments are waiting, for the red count on the third tab.
+  //
+  // The tab is where somebody actually deals with them, so it is where
+  // the number belongs -- the bell in the header says the same thing from
+  // the other side of the panel. Both read the one server figure, so
+  // neither can be the one that is wrong.
+  //
+  // Asked once on arrival. The screen behind the tab fetches live when it
+  // is opened and the server caches the figure, so there is nothing to
+  // gain from polling here as well.
+  const [waiting, setWaiting] = useState(0)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const token = localStorage.getItem('adminToken') || ''
+        const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/alerts`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        const data = await res.json()
+        if (live && data?.ok) setWaiting(Number(data.needsAttention) || 0)
+      } catch {
+        /* The tab still works; it just carries no number. */
+      }
+    })()
+    return () => { live = false }
+  }, [])
+
   // ?tab=unmatched, so the bell in the header can land on the thing it is
   // ringing about rather than on this page's first tab.
   //
@@ -151,6 +179,11 @@ export default function PaymentsPage() {
               }`}
             >
               {label}
+              {key === 'unmatched' && waiting > 0 && (
+                <span className="ml-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
+                  {waiting}
+                </span>
+              )}
             </button>
           ))}
         </nav>

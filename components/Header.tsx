@@ -23,12 +23,24 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
 // about how soon somebody notices, not about how hard the bank is asked.
 const ALERT_POLL_MS = 2 * 60 * 1000
 
-interface Alert {
+interface AlertItem {
+  id: string
+  kind: 'payment' | 'booking'
+  severity: 'urgent' | 'warning' | 'info'
+  title: string
+  detail?: string
+  at?: string | null
+  href?: string
+}
+
+interface Alerts {
   ok: boolean
-  needsAttention: number
-  amount?: number
-  currency?: string
-  reason?: string
+  /** How many want doing. The badge counts these and not the quiet ones:
+   *  a day with forty bookings and no orphaned payment is a quiet day. */
+  urgent: number
+  total: number
+  items: AlertItem[]
+  problems?: string[]
 }
 
 export default function Header() {
@@ -36,7 +48,9 @@ export default function Header() {
   const [admin, setAdmin] = useState<StoredAdmin | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
-  const [alert, setAlert] = useState<Alert | null>(null)
+  const [alerts, setAlerts] = useState<Alerts | null>(null)
+  const [bellOpen, setBellOpen] = useState(false)
+  const bellRef = useRef<HTMLDivElement>(null)
 
   // Asked on arrival and every couple of minutes after. Quietly: a panel
   // left open overnight on a dead connection should not fill the console,
@@ -46,18 +60,18 @@ export default function Header() {
 
     const ask = async () => {
       const token = localStorage.getItem('adminToken')
-      if (!token) { if (live) setAlert(null); return }
+      if (!token) { if (live) setAlerts(null); return }
       try {
-        const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/alerts`, {
+        const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/notifications`, {
           headers: { Authorization: `Bearer ${token}` },
         })
         // Signed out, or not an admin. Nothing to say, and nothing to
         // complain about either.
-        if (res.status === 401 || res.status === 403) { if (live) setAlert(null); return }
-        const data = (await res.json()) as Alert
-        if (live) setAlert(data)
+        if (res.status === 401 || res.status === 403) { if (live) setAlerts(null); return }
+        const data = (await res.json()) as Alerts
+        if (live) setAlerts(data)
       } catch {
-        if (live) setAlert({ ok: false, needsAttention: 0, reason: 'Could not reach the server.' })
+        if (live) setAlerts({ ok: false, urgent: 0, total: 0, items: [], problems: ['Could not reach the server.'] })
       }
     }
 
@@ -66,17 +80,39 @@ export default function Header() {
     return () => { live = false; clearInterval(timer) }
   }, [])
 
-  const waiting = alert?.ok ? alert.needsAttention : 0
+  const waiting = alerts?.urgent ?? 0
   const bellTitle =
-    alert === null
-      ? 'Payments'
-      : !alert.ok
-        ? `Could not check for unmatched payments — ${alert.reason || 'the bank did not answer'}`
-        : waiting === 0
-          ? 'Nothing needs attention — every payment has a booking or has been returned'
-          : `${waiting} payment${waiting === 1 ? '' : 's'} with no booking${
-              alert.amount ? ` — ${alert.currency || ''} ${alert.amount}`.trimEnd() : ''
-            } the bank has not given back`
+    alerts === null
+      ? 'Notifications'
+      : waiting > 0
+        ? `${waiting} thing${waiting === 1 ? '' : 's'} need${waiting === 1 ? 's' : ''} attention`
+        : 'Notifications'
+
+  // Shut on a click outside and on Escape, like the account menu beside it.
+  useEffect(() => {
+    if (!bellOpen) return
+    const away = (e: MouseEvent) => {
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) setBellOpen(false)
+    }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setBellOpen(false) }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [bellOpen])
+
+  const openItem = (item: AlertItem) => {
+    setBellOpen(false)
+    if (item.href) router.push(item.href)
+  }
+
+  const DOT: Record<AlertItem['severity'], string> = {
+    urgent: 'bg-red-500',
+    warning: 'bg-amber-500',
+    info: 'bg-gray-300',
+  }
 
   // The header said "Admin User" to everyone, whoever was signed in. On a
   // panel where several people have accounts, a name that is always the same
@@ -140,27 +176,96 @@ export default function Header() {
                 booking and have not been given back -- the same figure as
                 the Payments screen's "Needs attention" pill, from the same
                 place -- and goes to them when pressed. */}
-            <button
-              type="button"
-              onClick={() => router.push('/dashboard/payments?tab=unmatched')}
-              title={bellTitle}
-              aria-label={bellTitle}
-              className={`p-2 relative rounded-md hover:bg-gray-100 ${
-                waiting > 0 ? 'text-red-600 hover:text-red-700' : 'text-gray-400 hover:text-gray-500'
-              }`}
-            >
-              <BellIcon className="h-6 w-6" />
-              {waiting > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[1.15rem] h-[1.15rem] px-1 flex items-center justify-center rounded-full bg-red-600 text-[11px] font-bold leading-none text-white ring-2 ring-white">
-                  {waiting > 9 ? '9+' : waiting}
-                </span>
+            <div className="relative" ref={bellRef}>
+              <button
+                type="button"
+                onClick={() => setBellOpen(o => !o)}
+                aria-expanded={bellOpen}
+                aria-haspopup="menu"
+                title={bellTitle}
+                aria-label={bellTitle}
+                className={`p-2 relative rounded-md hover:bg-gray-100 ${
+                  waiting > 0 ? 'text-red-600 hover:text-red-700' : 'text-gray-400 hover:text-gray-500'
+                }`}
+              >
+                <BellIcon className="h-6 w-6" />
+                {waiting > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[1.15rem] h-[1.15rem] px-1 flex items-center justify-center rounded-full bg-red-600 text-[11px] font-bold leading-none text-white ring-2 ring-white">
+                    {waiting > 9 ? '9+' : waiting}
+                  </span>
+                )}
+                {/* Something could not be asked. Amber, not red, and not a
+                    number: an unknown is not the same as a zero. */}
+                {waiting === 0 && alerts !== null && !alerts.ok && (
+                  <span className="absolute -top-0.5 -right-0.5 block h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white" />
+                )}
+              </button>
+
+              {bellOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] bg-white rounded-md shadow-lg border border-gray-200 z-50"
+                >
+                  <div className="flex items-baseline justify-between gap-2 px-4 py-2.5 border-b border-gray-100">
+                    <p className="text-sm font-semibold text-gray-800">Notifications</p>
+                    {waiting > 0 && (
+                      <span className="text-[11px] font-bold uppercase tracking-wide text-red-600">
+                        {waiting} need{waiting === 1 ? 's' : ''} attention
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Scrolls rather than grows. Forty bookings on a busy
+                      day must not push the rest of the panel off screen. */}
+                  <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                    {alerts === null ? (
+                      <p className="px-4 py-6 text-sm text-gray-400">Checking…</p>
+                    ) : alerts.items.length === 0 ? (
+                      <p className="px-4 py-6 text-sm text-gray-500">
+                        Nothing to report. No payment is waiting and nothing has come in.
+                      </p>
+                    ) : (
+                      alerts.items.map(item => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => openItem(item)}
+                          className="w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors flex gap-3"
+                        >
+                          <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT[item.severity]}`} />
+                          <span className="min-w-0">
+                            <span className={`block text-sm font-medium ${
+                              item.severity === 'urgent' ? 'text-red-700' : 'text-gray-800'
+                            }`}>
+                              {item.title}
+                            </span>
+                            {item.detail && (
+                              <span className="block text-xs text-gray-500 mt-0.5 break-words">{item.detail}</span>
+                            )}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+
+                  {/* What could not be checked, said rather than shown as
+                      a quiet list with a hole in it. */}
+                  {alerts?.problems && alerts.problems.length > 0 && (
+                    <p className="px-4 py-2 text-[11px] text-amber-700 bg-amber-50 border-t border-amber-100">
+                      Could not check everything: {alerts.problems.join('; ')}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => { setBellOpen(false); router.push('/dashboard/payments?tab=unmatched') }}
+                    className="w-full px-4 py-2.5 text-xs font-semibold text-primary-600 hover:bg-gray-50 border-t border-gray-100 text-left"
+                  >
+                    Open Payments → Unmatched &amp; refunds
+                  </button>
+                </div>
               )}
-              {/* The bank could not be asked. Amber, not red, and not a
-                  number: an unknown is not the same as a zero. */}
-              {alert !== null && !alert.ok && (
-                <span className="absolute -top-0.5 -right-0.5 block h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white" />
-              )}
-            </button>
+            </div>
 
             {/* User menu */}
             <div className="relative" ref={menuRef}>
