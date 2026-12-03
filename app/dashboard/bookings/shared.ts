@@ -13,6 +13,9 @@ export const STATUS_COLORS: Record<string, string> = {
   // desk, or the sweep that closes a stay at the property's check-out time.
   CHECKED_IN: 'bg-sky-100 text-sky-700',
   CHECKED_OUT: 'bg-gray-200 text-gray-700',
+  // The guest never came. Amber rather than red: nothing went wrong with
+  // the booking, and on a prepaid stay the property kept the money.
+  NO_SHOW: 'bg-amber-100 text-amber-800',
 }
 
 // The same three statuses, as a dropdown wants them: a label to read and a
@@ -24,6 +27,7 @@ export const STATUS_LABELS: Record<string, string> = {
   CANCELLED: 'Cancelled',
   CHECKED_IN: 'Checked in',
   CHECKED_OUT: 'Checked out',
+  NO_SHOW: 'No show',
 }
 
 export const STATUS_DOTS: Record<string, string> = {
@@ -32,6 +36,7 @@ export const STATUS_DOTS: Record<string, string> = {
   CANCELLED: 'bg-red-500',
   CHECKED_IN: 'bg-sky-500',
   CHECKED_OUT: 'bg-gray-500',
+  NO_SHOW: 'bg-amber-500',
 }
 
 // A border in the status's own colour, so the control reads as a button
@@ -42,10 +47,14 @@ export const STATUS_BORDERS: Record<string, string> = {
   CANCELLED: 'border-red-300',
   CHECKED_IN: 'border-sky-300',
   CHECKED_OUT: 'border-gray-400',
+  NO_SHOW: 'border-amber-300',
 }
 
-// In the order a stay goes through them, with cancelled last.
-export const STATUS_ORDER = ['PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED']
+// In the order a stay goes through them, with the two that end it badly
+// last. No show sits beside cancelled because that is where a stay goes
+// when nobody arrives -- but it is not the same thing, and nothing moves
+// when it is picked: no message to RateTiger, no email, no money.
+export const STATUS_ORDER = ['PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'NO_SHOW', 'CANCELLED']
 
 export const PAYMENT_COLORS: Record<string, string> = {
   PAID: 'bg-blue-100 text-blue-700',

@@ -315,6 +315,7 @@ export default function BookingsPage() {
           <option value="PENDING">Pending</option>
           <option value="CHECKED_IN">Checked in</option>
           <option value="CHECKED_OUT">Checked out</option>
+          <option value="NO_SHOW">No show</option>
           <option value="CANCELLED">Cancelled</option>
         </select>
 
@@ -484,6 +485,23 @@ export default function BookingsPage() {
                             {moving === b.id
                               ? '…'
                               : nextStopFor(b.status) === 'CHECKED_IN' ? 'Check in' : 'Check out'}
+                          </button>
+                        )}
+                        {/* The other thing that can happen to a guest the
+                            desk is waiting for. It marks the record and
+                            nothing else: no message to RateTiger, no
+                            email, and no money either way -- a prepaid
+                            stay keeps its payment and a hold is settled
+                            from Payments, deliberately by hand. */}
+                        {nextStopFor(b.status) === 'CHECKED_IN' && (
+                          <button
+                            type="button"
+                            disabled={moving === b.id}
+                            onClick={() => moveTo(b, 'NO_SHOW')}
+                            title="The guest never arrived. Marks the booking only — no charge, no refund."
+                            className="rounded border border-gray-200 px-2 py-1 text-xs font-medium text-gray-500 transition-colors hover:border-amber-300 hover:text-amber-700 disabled:opacity-40"
+                          >
+                            No show
                           </button>
                         )}
                         {/* The same page with its editor already open. A
