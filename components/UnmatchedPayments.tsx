@@ -65,6 +65,19 @@ function when(value: string | null) {
   })
 }
 
+/** "4 minutes", "2 hours" — how long ago, in the words somebody deciding
+ *  whether to hand money back actually wants. A clock time makes them do
+ *  the subtraction themselves. */
+function minutesAgo(value: string | null) {
+  if (!value) return 'some time'
+  const ms = Date.now() - new Date(value).getTime()
+  if (!Number.isFinite(ms) || ms < 0) return 'some time'
+  const mins = Math.max(1, Math.round(ms / 60000))
+  if (mins < 60) return `${mins} minute${mins === 1 ? '' : 's'}`
+  const hours = Math.round(mins / 60)
+  return `${hours} hour${hours === 1 ? '' : 's'}`
+}
+
 export default function UnmatchedPayments() {
   const [report, setReport] = useState<Report | null>(null)
   const [loading, setLoading] = useState(true)
@@ -313,7 +326,17 @@ export default function UnmatchedPayments() {
                           <div className="text-xs text-gray-500">{row.booking.guest}</div>
                         </>
                       ) : row.waiting ? (
-                        <span className="text-xs text-gray-500">Still being booked</span>
+                        <>
+                          <span className="text-xs text-gray-500">Still being booked</span>
+                          {/* Why there is no booking against it *yet*, and
+                              for how much longer. Without this the row
+                              reads as a payment nobody can do anything
+                              about, which is what it looked like on
+                              2026-12-03 when one needed returning. */}
+                          <div className="text-[11px] text-gray-400 mt-0.5">
+                            Taken {minutesAgo(row.at)} ago — a guest may still be finishing
+                          </div>
+                        </>
                       ) : (
                         <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
                           None
@@ -350,11 +373,23 @@ export default function UnmatchedPayments() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {orphan && !row.waiting && (
+                      {/* Offered on every payment with no booking, inside
+                          the waiting half hour as well as after it.
+                          Hiding it there was wrong: somebody watching a
+                          booking fail in front of them knows more than the
+                          clock does, and the press is guarded where it
+                          matters -- the server refuses outright if a
+                          booking turns out to exist. During the wait it is
+                          quieter, and the dialog says so. */}
+                      {orphan && (
                         <button
                           onClick={() => setReturning(row)}
                           disabled={busy !== null}
-                          className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 whitespace-nowrap"
+                          className={
+                            row.waiting
+                              ? 'px-3 py-1.5 text-xs font-semibold text-red-700 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 whitespace-nowrap'
+                              : 'px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 whitespace-nowrap'
+                          }
                         >
                           {busy === row.transactionId ? 'Returning…' : 'Return now'}
                         </button>
@@ -379,7 +414,11 @@ export default function UnmatchedPayments() {
           <>Transaction <span className="font-mono text-xs">{returning.transactionId}</span></>,
           <>Reference <span className="font-mono text-xs">{returning.reference || '—'}</span></>,
         ] : []}
-        warning="This sends the money back at the bank and cannot be undone."
+        warning={
+          returning?.waiting
+            ? `This payment is only ${minutesAgo(returning.at)} old and the booking behind it may still be being written — returning it now would take the money back from a guest who is buying. Only do this if you know the booking failed. It cannot be undone.`
+            : 'This sends the money back at the bank and cannot be undone.'
+        }
         confirmLabel="Return it"
         cancelLabel="Leave it"
         busy={busy !== null}
