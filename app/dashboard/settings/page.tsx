@@ -616,6 +616,7 @@ interface PaymentsForm {
   capitalbank_target_origins: string
   capitalbank_paynow_type: string
   capitalbank_payathotel_type: string
+  capitalbank_payathotel_hidden: boolean
   capitalbank_three_ds: boolean
   capitalbank_hold_basis: string
   capitalbank_hold_fixed: string
@@ -637,6 +638,8 @@ const PAYMENTS_DEFAULTS: PaymentsForm = {
   capitalbank_target_origins: '',
   capitalbank_paynow_type: 'CAPTURE',
   capitalbank_payathotel_type: 'AUTH',
+  // Off, so nothing changes for an installation that already sells both.
+  capitalbank_payathotel_hidden: false,
   capitalbank_three_ds: false,
   capitalbank_hold_basis: 'first_night',
   capitalbank_hold_fixed: '0',
@@ -830,6 +833,7 @@ export default function SettingsPage() {
           capitalbank_target_origins: String(st.capitalbank_target_origins || ''),
           capitalbank_paynow_type: String(st.capitalbank_paynow_type || 'CAPTURE'),
           capitalbank_payathotel_type: String(st.capitalbank_payathotel_type || 'AUTH'),
+          capitalbank_payathotel_hidden: Boolean(st.capitalbank_payathotel_hidden),
           capitalbank_three_ds: Boolean(st.capitalbank_three_ds),
           capitalbank_hold_basis: String(st.capitalbank_hold_basis || 'first_night'),
           capitalbank_auto_return: Boolean(st.capitalbank_auto_return),
@@ -2844,7 +2848,7 @@ export default function SettingsPage() {
                         <option value="AUTH">Hold only, take it later</option>
                       </select>
                     </div>
-                    <div>
+                    <div className={pay.capitalbank_payathotel_hidden ? 'pointer-events-none opacity-40' : undefined}>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Pay at Hotel</label>
                       <select className={inp} value={pay.capitalbank_payathotel_type}
                               onChange={e => yf('capitalbank_payathotel_type', e.target.value)}>
@@ -2852,7 +2856,7 @@ export default function SettingsPage() {
                         <option value="CAPTURE">Take the money now</option>
                       </select>
                     </div>
-                    <div>
+                    <div className={pay.capitalbank_payathotel_hidden ? 'pointer-events-none opacity-40' : undefined}>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">How much to hold</label>
                       <select className={inp} value={pay.capitalbank_hold_basis}
                               onChange={e => yf('capitalbank_hold_basis', e.target.value)}>
@@ -2870,6 +2874,29 @@ export default function SettingsPage() {
                                onChange={e => yf('capitalbank_hold_fixed', e.target.value)} />
                       </div>
                     )}
+                  </div>
+
+                  <div className="rounded-xl border border-gray-200 p-4">
+                    <div className="flex items-start gap-3">
+                      <Toggle
+                        checked={pay.capitalbank_payathotel_hidden}
+                        onChange={v => yf('capitalbank_payathotel_hidden', v)}
+                        label="Hide Pay at Hotel on the website"
+                      />
+                      <span>
+                        <span className="block text-sm font-medium text-gray-700">
+                          Hide Pay at Hotel on the website
+                        </span>
+                        <span className="mt-0.5 block text-xs text-gray-400">
+                          Switched on, a guest is only offered <strong>Pay Now</strong> &mdash; the
+                          choice is gone from the booking page and the server refuses it as well, so
+                          a page left open since before the change cannot still use it. The two
+                          settings above keep their values and take effect again the moment this is
+                          switched back off. Nothing already booked is touched: a hold that is
+                          already on a card stays where it is.
+                        </span>
+                      </span>
+                    </div>
                   </div>
 
                   <div className="rounded-xl border border-gray-200 p-4">
