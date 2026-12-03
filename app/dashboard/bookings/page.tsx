@@ -11,7 +11,7 @@ import {
   CalendarDaysIcon,
   PlusIcon,
 } from '@heroicons/react/24/outline'
-import { fetchAdminBookings, fetchDeskToday, fetchHotels, BookingRecord, Hotel } from '../../../lib/api'
+import { fetchAdminBookings, fetchDeskToday, fetchHotels, updateBookingStatus, BookingRecord, Hotel } from '../../../lib/api'
 import TodayAtTheDesk, { DeskToday, DeskView } from '../../../components/TodayAtTheDesk'
 import { formatMoney } from '../../../lib/currency'
 import { STATUS_COLORS, PAYMENT_COLORS, RT_LABELS, RT_COLORS, RT_HINTS } from './shared'
@@ -82,6 +82,25 @@ export default function BookingsPage() {
     }
   }, [])
 
+  // Checking a guest in and out, from the row rather than from the booking.
+  //
+  // The booking's own page has had a status menu all along, but that is two
+  // presses and a page load away, and the desk does this fifty times on a
+  // busy morning with the Arriving today card in front of it. Only the two
+  // moves a desk makes are here; everything else -- cancelling above all --
+  // stays on the booking, where there is room to say what it costs.
+  //
+  // No confirmation box. Both are reversible from the same button, and a
+  // dialog in front of the one action a desk repeats all day is a dialog
+  // nobody reads.
+  const [moving, setMoving] = useState('')
+  const [moveError, setMoveError] = useState('')
+
+  const nextStopFor = (status: string) =>
+    status === 'CHECKED_IN' ? 'CHECKED_OUT'
+    : status === 'CONFIRMED' || status === 'PENDING' ? 'CHECKED_IN'
+    : ''
+
   const load = useCallback(async (
     q = '', s = 'all', p = 1, window: { from?: string; to?: string } = {}, hotel = '',
     deskView: DeskView | '' = ''
@@ -112,6 +131,30 @@ export default function BookingsPage() {
       setLoading(false)
     }
   }, [])
+
+  const moveTo = async (booking: BookingRecord, next: string) => {
+    const token = localStorage.getItem('adminToken')
+    if (!token) { setMoveError('Admin token not found.'); return }
+    setMoveError('')
+    setMoving(booking.id)
+    try {
+      const result = await updateBookingStatus(token, booking.id, next)
+      if (result?.success) {
+        // The row, in place -- a reload would lose the page and the scroll
+        // on a list the desk is halfway down.
+        setBookings((rows) => rows.map((r) => (r.id === booking.id ? { ...r, status: next } : r)))
+        // The cards above do move: a guest who has just arrived is no
+        // longer somebody the desk is waiting for.
+        loadToday(hotelFilter)
+      } else {
+        setMoveError(result?.message || 'Could not change that booking.')
+      }
+    } catch {
+      setMoveError('Unable to connect to server.')
+    } finally {
+      setMoving('')
+    }
+  }
 
   useEffect(() => {
     load(search, statusFilter, page, { from, to }, hotelFilter, desk)
@@ -323,6 +366,16 @@ export default function BookingsPage() {
         )}
       </div>
 
+      {/* Separate from the list's own error: the list loaded perfectly well,
+          one row would not move. Dismissible, because the desk carries on
+          with the next guest either way. */}
+      {moveError && (
+        <div className="mb-6 flex items-start justify-between gap-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{moveError}</span>
+          <button type="button" onClick={() => setMoveError('')} className="font-medium underline">Dismiss</button>
+        </div>
+      )}
+
       {error && (
         <div className="mb-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
       )}
@@ -417,6 +470,22 @@ export default function BookingsPage() {
                         >
                           <EyeIcon className="h-5 w-5" />
                         </Link>
+                        {/* The one move the desk makes from this list.
+                            Reads "Check in" until they arrive and "Check
+                            out" after, and is simply absent once the stay
+                            is over or the booking is off. */}
+                        {nextStopFor(b.status) && (
+                          <button
+                            type="button"
+                            disabled={moving === b.id}
+                            onClick={() => moveTo(b, nextStopFor(b.status))}
+                            className="rounded border border-gray-200 px-2 py-1 text-xs font-medium text-gray-600 transition-colors hover:border-primary-300 hover:text-primary-700 disabled:opacity-40"
+                          >
+                            {moving === b.id
+                              ? '…'
+                              : nextStopFor(b.status) === 'CHECKED_IN' ? 'Check in' : 'Check out'}
+                          </button>
+                        )}
                         {/* The same page with its editor already open. A
                             cancelled booking has nothing to change. */}
                         {b.status !== 'CANCELLED' && (
