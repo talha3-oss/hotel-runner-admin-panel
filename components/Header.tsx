@@ -16,11 +16,67 @@ interface StoredAdmin {
   email?: string
 }
 
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
+
+// How often the bell asks. The server caches the figure for five minutes
+// and the screen itself refreshes it whenever it is opened, so this is
+// about how soon somebody notices, not about how hard the bank is asked.
+const ALERT_POLL_MS = 2 * 60 * 1000
+
+interface Alert {
+  ok: boolean
+  needsAttention: number
+  amount?: number
+  currency?: string
+  reason?: string
+}
+
 export default function Header() {
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [admin, setAdmin] = useState<StoredAdmin | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
+  const [alert, setAlert] = useState<Alert | null>(null)
+
+  // Asked on arrival and every couple of minutes after. Quietly: a panel
+  // left open overnight on a dead connection should not fill the console,
+  // and a failure here must never take the header down with it.
+  useEffect(() => {
+    let live = true
+
+    const ask = async () => {
+      const token = localStorage.getItem('adminToken')
+      if (!token) { if (live) setAlert(null); return }
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/alerts`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        // Signed out, or not an admin. Nothing to say, and nothing to
+        // complain about either.
+        if (res.status === 401 || res.status === 403) { if (live) setAlert(null); return }
+        const data = (await res.json()) as Alert
+        if (live) setAlert(data)
+      } catch {
+        if (live) setAlert({ ok: false, needsAttention: 0, reason: 'Could not reach the server.' })
+      }
+    }
+
+    void ask()
+    const timer = setInterval(ask, ALERT_POLL_MS)
+    return () => { live = false; clearInterval(timer) }
+  }, [])
+
+  const waiting = alert?.ok ? alert.needsAttention : 0
+  const bellTitle =
+    alert === null
+      ? 'Payments'
+      : !alert.ok
+        ? `Could not check for unmatched payments — ${alert.reason || 'the bank did not answer'}`
+        : waiting === 0
+          ? 'Nothing needs attention — every payment has a booking or has been returned'
+          : `${waiting} payment${waiting === 1 ? '' : 's'} with no booking${
+              alert.amount ? ` — ${alert.currency || ''} ${alert.amount}`.trimEnd() : ''
+            } the bank has not given back`
 
   // The header said "Admin User" to everyone, whoever was signed in. On a
   // panel where several people have accounts, a name that is always the same
@@ -76,10 +132,34 @@ export default function Header() {
           </div>
 
           <div className="flex items-center space-x-4">
-            {/* Notifications */}
-            <button className="p-2 text-gray-400 hover:text-gray-500 relative">
+            {/* Money nobody has dealt with.
+                This was a bell that did nothing beside a red dot that was
+                always lit, which is worse than no bell: when something
+                real did need attention there was no way to tell. It now
+                counts the payments the bank has taken that belong to no
+                booking and have not been given back -- the same figure as
+                the Payments screen's "Needs attention" pill, from the same
+                place -- and goes to them when pressed. */}
+            <button
+              type="button"
+              onClick={() => router.push('/dashboard/payments?tab=unmatched')}
+              title={bellTitle}
+              aria-label={bellTitle}
+              className={`p-2 relative rounded-md hover:bg-gray-100 ${
+                waiting > 0 ? 'text-red-600 hover:text-red-700' : 'text-gray-400 hover:text-gray-500'
+              }`}
+            >
               <BellIcon className="h-6 w-6" />
-              <span className="absolute top-0 right-0 block h-2 w-2 rounded-full bg-red-400 ring-2 ring-white"></span>
+              {waiting > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[1.15rem] h-[1.15rem] px-1 flex items-center justify-center rounded-full bg-red-600 text-[11px] font-bold leading-none text-white ring-2 ring-white">
+                  {waiting > 9 ? '9+' : waiting}
+                </span>
+              )}
+              {/* The bank could not be asked. Amber, not red, and not a
+                  number: an unknown is not the same as a zero. */}
+              {alert !== null && !alert.ok && (
+                <span className="absolute -top-0.5 -right-0.5 block h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white" />
+              )}
             </button>
 
             {/* User menu */}

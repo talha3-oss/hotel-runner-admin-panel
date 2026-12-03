@@ -66,6 +66,17 @@ export default function PaymentsPage() {
   const [tab, setTab] = useState<'bookings' | 'holds' | 'unmatched'>('bookings')
   const limit = 20
 
+  // ?tab=unmatched, so the bell in the header can land on the thing it is
+  // ringing about rather than on this page's first tab.
+  //
+  // Read from window rather than useSearchParams: that hook would put
+  // this whole page behind a Suspense boundary for one optional query
+  // term, and there is nothing to wait for here.
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get('tab')
+    if (asked === 'holds' || asked === 'unmatched' || asked === 'bookings') setTab(asked)
+  }, [])
+
   const load = useCallback(async (q: string, status: string, p: number) => {
     setLoading(true)
     try {
