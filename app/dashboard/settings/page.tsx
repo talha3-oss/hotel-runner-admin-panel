@@ -409,7 +409,7 @@ function HotelMailboxes() {
 // goes back to what the page shipped with rather than leaving a blank band
 // across it, which is also why there is no "clear" here.
 interface AuthPageContent {
-  login: Record<string, string>
+  login: Record<string, string | boolean>
   signup: Record<string, string | string[]>
 }
 
@@ -447,7 +447,7 @@ function AuthPagesTab() {
       .catch(() => setMsg({ ok: false, text: 'Could not reach the server.' }))
   }, [])
 
-  const set = (group: 'login' | 'signup', field: string, value: string) =>
+  const set = (group: 'login' | 'signup', field: string, value: string | boolean) =>
     setContent(prev => (prev ? { ...prev, [group]: { ...prev[group], [field]: value } } : prev))
 
   const benefits = (content?.signup?.benefits as string[]) || []
@@ -511,6 +511,21 @@ function AuthPagesTab() {
             <h3 className="text-sm font-semibold text-gray-800 mb-4">Login page</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               {AUTH_FIELDS.filter(f => f.group === 'login').map(field)}
+            </div>
+
+            {/* The two fields above are only drawn when this is on. There
+                is no corporate sign-up yet -- the button goes nowhere --
+                so the block is off until there is one. */}
+            <div className="mt-5 pt-5 border-t border-gray-100">
+              <Toggle
+                checked={content.login.corporateOn === true}
+                onChange={v => set('login', 'corporateOn', v)}
+                label="Show the corporate sign-up block"
+              />
+              <p className="mt-1 text-xs text-gray-400">
+                Off hides the corporate text and its button on the login page. Turn it on once the
+                corporate sign-up is ready — the button has nothing behind it yet.
+              </p>
             </div>
           </section>
 
