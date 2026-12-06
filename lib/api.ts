@@ -89,6 +89,10 @@ export interface RoomTypeOption {
   // derived plan -- a name typed on a room with no Rate Plan row behind it --
   // is sent as 9999 so it cannot outrank one somebody set up.
   sortOrder?: number
+  /** On sale. Off hides the plan on the booking page and refuses it at
+   *  every door behind that one. A derived plan has no row to turn off and
+   *  is always true. */
+  active?: boolean
   createdAt: string | null
   updatedAt: string | null
   derived: boolean
@@ -101,6 +105,9 @@ export interface RoomTypePayload {
   includes?: PlanLine[]
   stayIncludes?: PlanLine[]
   cancellationText?: string
+  /** Only sent by the on/off switch. Left out means "leave it as it is" --
+   *  the edit form must not withdraw a plan by saying nothing about it. */
+  active?: boolean
 }
 
 export interface Room {

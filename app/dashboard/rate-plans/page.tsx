@@ -143,6 +143,45 @@ export default function RatePlansPage() {
    *  fails: waiting for a round trip before the row moves makes two clicks in
    *  a row feel broken, and this is a screen where somebody reorders six
    *  things at once. */
+  // On sale, or withdrawn.
+  //
+  // Off takes the plan off the booking page and refuses it everywhere
+  // behind that: the payment session, a new booking, a change to an old
+  // one. Bookings already taken on it are untouched -- this is about what
+  // may be sold from now on.
+  //
+  // The row is moved first and put back if the server says no, so the
+  // switch answers the press rather than the round trip.
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+  const togglePlan = async (plan: RoomTypeOption) => {
+    if (plan.derived || togglingId) return
+    const next = plan.active === false
+    const before = plans
+    setPlans(plans.map((p) => (p.id === plan.id ? { ...p, active: next } : p)))
+    setTogglingId(plan.id)
+    setError('')
+
+    const token = localStorage.getItem('adminToken')
+    if (!token) { setPlans(before); setTogglingId(null); setError('Admin token not found.'); return }
+
+    try {
+      const r = await updateAdminRoomType(token, plan.id, { active: next })
+      if (r.success) {
+        setOrderMsg(next
+          ? `"${plan.name}" is on sale again.`
+          : `"${plan.name}" is off. Guests cannot see it or book it.`)
+      } else {
+        setPlans(before)
+        setError(r.message || 'Could not change that.')
+      }
+    } catch {
+      setPlans(before)
+      setError('Could not reach the server.')
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
   const movePlan = async (index: number, direction: -1 | 1) => {
     const to = index + direction
     if (to < 0 || to >= plans.length || orderSaving) return
@@ -278,7 +317,9 @@ export default function RatePlansPage() {
           <h1 className="text-2xl font-bold text-gray-900">Rate Plans</h1>
           <p className="mt-1 text-sm text-gray-600">
             Manage rate plan types used across all hotel rooms. The arrows set the order guests read
-            them in on the booking page — top of this list is top of that page.
+            them in on the booking page — top of this list is top of that page. The switch takes a
+            plan off sale: guests stop seeing it and cannot book it, and bookings already taken on
+            it are untouched.
           </p>
         </div>
         <button
@@ -324,6 +365,9 @@ export default function RatePlansPage() {
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
                   Type
                 </th>
+                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                  On sale
+                </th>
                 <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
                   Actions
                 </th>
@@ -333,7 +377,10 @@ export default function RatePlansPage() {
               {plans.map((plan, index) => {
                 const builtin = isBuiltin(plan)
                 return (
-                  <tr key={plan.id} className="hover:bg-gray-50">
+                  <tr
+                    key={plan.id}
+                    className={`hover:bg-gray-50 ${plan.active === false ? 'bg-gray-50/70 text-gray-400' : ''}`}
+                  >
                     {/* The same control the Extras screen uses: the position,
                         then the two chevrons stacked. Two tables that reorder
                         the same way should look and behave the same way. */}
@@ -362,7 +409,14 @@ export default function RatePlansPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-sm font-medium text-gray-900">{plan.name}</td>
+                    <td className={`px-6 py-4 text-sm font-medium ${plan.active === false ? 'text-gray-400' : 'text-gray-900'}`}>
+                      {plan.name}
+                      {plan.active === false && (
+                        <span className="ml-2 inline-flex items-center rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-600">
+                          Off
+                        </span>
+                      )}
+                    </td>
                     <td className="px-6 py-4">
                       <span className="font-mono text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">
                         {plan.key ? plan.key.toUpperCase() : '—'}
@@ -381,6 +435,30 @@ export default function RatePlansPage() {
                           Custom
                         </span>
                       )}
+                    </td>
+                    <td className="px-6 py-4">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={plan.active !== false}
+                        aria-label={`${plan.active === false ? 'Put' : 'Take'} ${plan.name} ${plan.active === false ? 'on' : 'off'} sale`}
+                        onClick={() => togglePlan(plan)}
+                        disabled={plan.derived || togglingId === plan.id}
+                        title={plan.derived
+                          ? 'This plan is only a name typed on a room, so there is nothing to switch'
+                          : plan.active === false
+                            ? 'Off. Guests cannot see or book this plan'
+                            : 'On sale'}
+                        className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                          plan.active === false ? 'bg-gray-300' : 'bg-primary-600'
+                        }`}
+                      >
+                        <span
+                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                            plan.active === false ? 'translate-x-0' : 'translate-x-5'
+                          }`}
+                        />
+                      </button>
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-3">
@@ -406,7 +484,7 @@ export default function RatePlansPage() {
               })}
               {plans.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-6 py-10 text-center text-sm text-gray-500">
+                  <td colSpan={7} className="px-6 py-10 text-center text-sm text-gray-500">
                     No rate plans found. Add your first one above.
                   </td>
                 </tr>
