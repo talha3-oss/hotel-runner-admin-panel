@@ -408,9 +408,11 @@ function HotelMailboxes() {
 // code, so changing "Not a member yet??" meant a release. A field left empty
 // goes back to what the page shipped with rather than leaving a blank band
 // across it, which is also why there is no "clear" here.
+interface AuthFaq { q: string; a: string }
+
 interface AuthPageContent {
   login: Record<string, string | boolean>
-  signup: Record<string, string | string[]>
+  signup: Record<string, string | string[] | AuthFaq[]>
 }
 
 const AUTH_FIELDS: { group: 'login' | 'signup'; field: string; label: string; hint?: string; lines?: number }[] = [
@@ -451,6 +453,16 @@ function AuthPagesTab() {
     setContent(prev => (prev ? { ...prev, [group]: { ...prev[group], [field]: value } } : prev))
 
   const benefits = (content?.signup?.benefits as string[]) || []
+
+  // The questions on the sign-up page. Both halves of a row are needed --
+  // the server drops a question with no answer and an answer with no
+  // question -- and clearing the lot brings back the four the page
+  // shipped with rather than leaving a heading over an empty box.
+  const faqs = (content?.signup?.faqs as AuthFaq[]) || []
+  const setFaqs = (next: AuthFaq[]) =>
+    setContent(prev => (prev ? { ...prev, signup: { ...prev.signup, faqs: next } } : prev))
+  const setFaq = (i: number, half: 'q' | 'a', value: string) =>
+    setFaqs(faqs.map((row, n) => (n === i ? { ...row, [half]: value } : row)))
   const setBenefit = (i: number, value: string) =>
     setContent(prev => {
       if (!prev) return prev
@@ -549,6 +561,60 @@ function AuthPagesTab() {
                 ))}
               </div>
               <p className="mt-1 text-xs text-gray-400">Their icons stay as they are; only the words change.</p>
+            </div>
+
+            <div className="mt-6 pt-6 border-t border-gray-100">
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                The questions underneath
+              </label>
+              <p className="mb-3 text-xs text-gray-400">
+                Shown under the heading above, each one opening when a guest presses it. A row needs
+                both halves to appear. Remove them all and the four the site came with come back.
+              </p>
+
+              <div className="space-y-3">
+                {faqs.map((row, i) => (
+                  <div key={i} className="rounded-lg border border-gray-200 p-3">
+                    <div className="flex items-start gap-2">
+                      <span className="mt-2.5 text-xs font-semibold text-gray-400 w-5 shrink-0">{i + 1}.</span>
+                      <div className="flex-1 space-y-2">
+                        <input
+                          type="text"
+                          value={row.q}
+                          onChange={e => setFaq(i, 'q', e.target.value)}
+                          placeholder="The question"
+                          className={inputClass}
+                        />
+                        <textarea
+                          rows={2}
+                          value={row.a}
+                          onChange={e => setFaq(i, 'a', e.target.value)}
+                          placeholder="The answer"
+                          className={inputClass}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setFaqs(faqs.filter((_, n) => n !== i))}
+                        aria-label={`Remove question ${i + 1}`}
+                        className="mt-1.5 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 rounded transition-colors shrink-0"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {faqs.length < 10 && (
+                <button
+                  type="button"
+                  onClick={() => setFaqs([...faqs, { q: '', a: '' }])}
+                  className="mt-3 px-3 py-2 text-sm font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  + Add a question
+                </button>
+              )}
             </div>
           </section>
 
