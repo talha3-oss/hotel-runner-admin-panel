@@ -339,7 +339,6 @@ export default function ExtrasPage() {
                 <th className="w-16 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Order</th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Image</th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Name</th>
-                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Description</th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Price</th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Type</th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Rooms</th>
@@ -392,23 +391,22 @@ export default function ExtrasPage() {
                     )}
                   </td>
                   <td className="px-6 py-4 text-sm font-medium text-gray-900">{extra.name}</td>
-                  <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">{extra.description || <span className="text-gray-300">—</span>}</td>
-                  <td className="px-6 py-4 text-sm text-gray-900">{formatMoneyExact(extra.price)}</td>
+                  <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{formatMoneyExact(extra.price)}</td>
                   <td className="px-6 py-4">
-                    <span className="inline-flex items-center rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800">
+                    <span className="inline-flex items-center whitespace-nowrap rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800">
                       {extra.priceType}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-500">
                     {extra.rooms.length === 0
-                      ? <span className="text-gray-400">All rooms</span>
+                      ? <span className="whitespace-nowrap text-gray-400">All rooms</span>
                       : extra.rooms
                           .map((code) => hotelRooms.find((r) => r.code === code)?.name || code)
                           .join(', ')}
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-500">
                     {extra.plans.length === 0
-                      ? <span className="text-gray-400">All plans</span>
+                      ? <span className="whitespace-nowrap text-gray-400">All plans</span>
                       : extra.plans
                           .map((code) => ratePlans.find((p) => p.code === code)?.name || code)
                           .join(', ')}
@@ -427,7 +425,7 @@ export default function ExtrasPage() {
               ))}
               {extras.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-6 py-10 text-center text-sm text-gray-500">
+                  <td colSpan={8} className="px-6 py-10 text-center text-sm text-gray-500">
                     No extras yet for this hotel. Add your first one above.
                   </td>
                 </tr>

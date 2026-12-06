@@ -167,6 +167,13 @@ export default function RatePlansPage() {
     try {
       const r = await updateAdminRoomType(token, plan.id, { active: next })
       if (r.success) {
+        // Show the row the server actually saved, not the one we guessed at.
+        // The guess was right every time until it was not, and a stale code
+        // in this table is the hardest kind of wrong to notice.
+        if (r.roomType) {
+          const saved = r.roomType
+          setPlans((prev) => prev.map((p) => (p.id === plan.id ? { ...p, ...saved } : p)))
+        }
         setOrderMsg(next
           ? `"${plan.name}" is on sale again.`
           : `"${plan.name}" is off. Guests cannot see it or book it.`)
@@ -312,21 +319,20 @@ export default function RatePlansPage() {
 
   return (
     <div>
-      <div className="mb-8 flex items-center justify-between">
-        <div>
+      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 max-w-3xl">
           <h1 className="text-2xl font-bold text-gray-900">Rate Plans</h1>
           <p className="mt-1 text-sm text-gray-600">
             Manage rate plan types used across all hotel rooms. The arrows set the order guests read
-            them in on the booking page — top of this list is top of that page. The switch takes a
-            plan off sale: guests stop seeing it and cannot book it, and bookings already taken on
-            it are untouched.
+            them in on the booking page. The switch takes a plan off sale: guests stop seeing it and
+            cannot book it, and bookings already taken on it are untouched.
           </p>
         </div>
         <button
           onClick={openAddModal}
-          className="flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-white hover:bg-primary-700"
+          className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-primary-600 px-4 py-2 text-white hover:bg-primary-700"
         >
-          <PlusIcon className="h-5 w-5" />
+          <PlusIcon className="h-5 w-5 shrink-0" />
           Add Rate Plan
         </button>
       </div>
