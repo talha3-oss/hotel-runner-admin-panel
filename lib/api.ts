@@ -1459,14 +1459,26 @@ export interface EmailBlock {
  *  by typing in a box. `days`, `time` and `on` are the admin's. */
 export interface EmailSchedule {
   on: boolean
+  /** The number in the box. Days for the date-anchored emails, minutes for
+   *  the unfinished-booking reminder — `unit` says which. One field rather
+   *  than two because it is one column on the server. */
   days: number
-  /** "HH:MM" on a 24-hour clock, read at the property, not here. */
+  /** "HH:MM" on a 24-hour clock, read at the property, not here. Empty for
+   *  a delay measured in minutes, which has no hour of day. */
   time: string
-  anchor: 'checkIn' | 'checkOut'
+  anchor: 'checkIn' | 'checkOut' | 'draft'
   dir: 'before' | 'on' | 'after'
   /** False for the check-out email, which is fixed to the day of departure
    *  and can only have its hour moved. */
   editDays: boolean
+  /** What `days` is counted in, and what it is counted from: 'days' from a
+   *  date on the stay, 'minutes' from the moment the guest opened the card
+   *  form. */
+  unit: 'days' | 'minutes'
+  /** The bounds the server will clamp to, so the box refuses the same
+   *  numbers rather than silently having them changed underneath. */
+  min: number
+  max: number
 }
 
 export interface EmailTemplate {

@@ -42,31 +42,50 @@ const FIELD_LABEL: Record<string, string> = {
   checkedOutText: 'When the guest checks out online',
 }
 
-// ── When a timed email goes out ────────────────────────────────────────────
+// ── When an email that nobody asked for goes out ───────────────────────────
 //
-// Four of the emails are sent because a date arrived rather than because
-// anybody did anything, and the owner asked to be able to move them.
+// Most of these are sent because a date arrived rather than because anybody
+// did anything, and the owner asked to be able to move them.
 //
-// What can be moved is the day count and the hour. Which date it counts from,
+// What can be moved is the number and the hour. Which date it counts from,
 // and whether it counts forwards or backwards, is the server's -- an email
 // written around "you arrive tomorrow" does not become one sent after
 // departure by typing in a box.
+//
+// The unfinished-booking reminder is the odd one and reads differently
+// here: it counts **minutes from the moment the guest left the card form**,
+// not days from a date on a stay, so it has no hour of day. `unit` on the
+// schedule is what says which of the two an email is.
 
-/** The sentence around the two boxes, so the admin reads what they are
- *  setting rather than working it out from a field called "days". */
+/** The sentence around the boxes, so the admin reads what they are setting
+ *  rather than working it out from a field called "days". */
 const SCHEDULE_WORDS: Record<string, { before: string; after: string }> = {
   before: { before: 'Goes out', after: 'days before arrival, at' },
   after: { before: 'Goes out', after: 'days after departure, at' },
   on: { before: 'Goes out on the day of departure, at', after: '' },
 }
 
+const isMinutes = (s: EmailSchedule) => s.unit === 'minutes'
+
+/** How long a delay reads to a person. 90 minutes is "1 hour 30 minutes",
+ *  because nobody sets an alarm for ninety. */
+const delayWords = (minutes: number) => {
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  const hours = `${h} hour${h === 1 ? '' : 's'}`
+  return m ? `${hours} ${m} minute${m === 1 ? '' : 's'}` : hours
+}
+
 /** The timing in a handful of words, for the badge in the list. */
 const scheduleWords = (s: EmailSchedule) =>
-  s.dir === 'on'
-    ? `Departure day, ${s.time}`
-    : s.dir === 'before'
-      ? `${s.days} day${s.days === 1 ? '' : 's'} before, ${s.time}`
-      : `${s.days} day${s.days === 1 ? '' : 's'} after, ${s.time}`
+  isMinutes(s)
+    ? `${delayWords(s.days)} after`
+    : s.dir === 'on'
+      ? `Departure day, ${s.time}`
+      : s.dir === 'before'
+        ? `${s.days} day${s.days === 1 ? '' : 's'} before, ${s.time}`
+        : `${s.days} day${s.days === 1 ? '' : 's'} after, ${s.time}`
 
 function ScheduleBox({
   kind, schedule, onSaved,
@@ -96,15 +115,21 @@ function ScheduleBox({
     setOn(schedule.on); setDays(String(schedule.days)); setTime(schedule.time); setNote('')
   }, [kind, schedule.on, schedule.days, schedule.time])
 
+  const minutes = isMinutes(schedule)
+
   const dirty =
-    on !== schedule.on || Number(days) !== schedule.days || time !== schedule.time
+    on !== schedule.on ||
+    Number(days) !== schedule.days ||
+    (!minutes && time !== schedule.time)
 
   const save = async () => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
     setSaving(true); setNote('')
     try {
-      const result = await saveEmailSchedule(token, kind, { on, days: Number(days) || 0, time })
+      const result = await saveEmailSchedule(token, kind, {
+        on, days: Number(days) || 0, time: minutes ? '' : time,
+      })
       setNote(result.success ? 'Saved.' : result.message || 'Could not save that.')
       if (result.success && result.schedule) onSaved(result.schedule)
     } catch {
@@ -132,36 +157,66 @@ function ScheduleBox({
       </div>
 
       <div className={`mt-2 flex flex-wrap items-center gap-2 text-sm ${on ? 'text-amber-900' : 'text-amber-900/40'}`}>
-        <span>{words.before}</span>
+        {minutes ? (
+          <>
+            <span>Goes out</span>
+            <input
+              type="number"
+              min={schedule.min}
+              max={schedule.max}
+              step={5}
+              value={days}
+              disabled={!on}
+              onChange={(e) => setDays(e.target.value)}
+              className="w-20 rounded-md border border-amber-300 bg-white px-2 py-1 text-sm disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            />
+            <span>minutes after the guest left the payment page</span>
+          </>
+        ) : (
+          <>
+            <span>{words.before}</span>
 
-        {schedule.editDays && (
-          <input
-            type="number"
-            min={0}
-            max={90}
-            value={days}
-            disabled={!on}
-            onChange={(e) => setDays(e.target.value)}
-            className="w-16 rounded-md border border-amber-300 bg-white px-2 py-1 text-sm disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary-500"
-          />
+            {schedule.editDays && (
+              <input
+                type="number"
+                min={schedule.min}
+                max={schedule.max}
+                value={days}
+                disabled={!on}
+                onChange={(e) => setDays(e.target.value)}
+                className="w-16 rounded-md border border-amber-300 bg-white px-2 py-1 text-sm disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              />
+            )}
+
+            {words.after && <span>{words.after}</span>}
+
+            <input
+              type="time"
+              value={time}
+              disabled={!on}
+              onChange={(e) => setTime(e.target.value)}
+              className="rounded-md border border-amber-300 bg-white px-2 py-1 text-sm disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            />
+          </>
         )}
-
-        {words.after && <span>{words.after}</span>}
-
-        <input
-          type="time"
-          value={time}
-          disabled={!on}
-          onChange={(e) => setTime(e.target.value)}
-          className="rounded-md border border-amber-300 bg-white px-2 py-1 text-sm disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary-500"
-        />
       </div>
 
-      {/* The one thing that is easy to get wrong about these. */}
-      <p className="mt-2 text-xs text-amber-800/80">
-        That hour is read at each property, not here — 10:00 means ten in Amman for a Jordanian
-        hotel and ten in Paris for a French one. Set each hotel&apos;s time zone on its own page.
-      </p>
+      {/* The one thing that is easy to get wrong about each of the two. */}
+      {minutes ? (
+        <p className="mt-2 text-xs text-amber-800/80">
+          Counted from when they opened the payment page, and sent once — never twice for
+          the same booking. Only to guests with no account: a guest who has one already
+          sees the unfinished booking in My Bookings with a button on it.
+          {Number(days) > 0 && on && (
+            <> Right now that is <strong>{delayWords(Number(days))}</strong> after they left.</>
+          )}
+        </p>
+      ) : (
+        <p className="mt-2 text-xs text-amber-800/80">
+          That hour is read at each property, not here — 10:00 means ten in Amman for a Jordanian
+          hotel and ten in Paris for a French one. Set each hotel&apos;s time zone on its own page.
+        </p>
+      )}
 
       <div className="mt-2 flex items-center gap-3">
         <button
@@ -218,9 +273,10 @@ function OptOutTable({
       <div>
         <h3 className="text-lg font-medium text-gray-900">Unsubscribed</h3>
         <p className="mt-1 text-sm text-gray-500">
-          People who have asked to stop receiving the four timed emails. They still receive their
-          booking confirmation, any change to it, their invoice and anything to do with their
-          account — only the timed ones stop.
+          People who have asked to stop receiving the emails nobody asked for — the ones
+          sent before and after a stay, and the reminder about an unfinished booking. They
+          still receive their booking confirmation, any change to it, their invoice and
+          anything to do with their account.
         </p>
       </div>
 
@@ -527,7 +583,7 @@ export default function EmailDesigner() {
                     Edited
                   </span>
                 )}
-                {/* Worth saying in the list: these four go out on their own,
+                {/* Worth saying in the list: these go out on their own,
                     which is not true of any of the others. */}
                 {email.timed && email.schedule && (
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
