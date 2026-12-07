@@ -38,6 +38,17 @@ interface Row {
   attempts: number
   lastError: string | null
   lastTriedAt: string | null
+  /** The guest's unfinished booking, when this payment has one behind it.
+   *
+   *  Since 2026-12-07 the server writes the whole stay down the moment
+   *  the card form opens, so a payment with no booking is usually not
+   *  money nobody can account for: it is a guest whose browser closed
+   *  after the card went through. A row carrying this is about to become
+   *  a booking on its own -- the rescue pass runs every five minutes --
+   *  and giving the money back instead would be the wrong outcome for
+   *  everybody. The Return button still works, and still does the right
+   *  thing: the server writes the booking rather than refunding. */
+  willBeBooked: { ref: string; guest: string; hotel: string; checkIn: string } | null
   /** Still inside the half hour a guest might be finishing their booking
    *  in. Nothing is given back under somebody who is still buying. */
   waiting: boolean
@@ -153,13 +164,17 @@ export default function UnmatchedPayments() {
   }
 
   const all = report?.rows || []
-  const stuck = all.filter(r => !r.booking && !r.returned && !r.waiting)
+  // Money that is genuinely stuck. A payment with an unfinished booking
+  // behind it is not: the rescue pass writes it up within minutes, and
+  // counting it here would put a red banner on the screen every time a
+  // guest closed their tab.
+  const stuck = all.filter(r => !r.booking && !r.returned && !r.waiting && !r.willBeBooked)
 
   // Which bucket each row is in. One row is in exactly one of them, so
   // the counts on the chips add up to the whole list and a payment can
   // never hide between two filters.
   const bucketOf = (r: Row): Exclude<View, 'all'> =>
-    r.booking ? 'booked' : r.returned ? 'returned' : 'attention'
+    r.booking || r.willBeBooked ? 'booked' : r.returned ? 'returned' : 'attention'
 
   const counts = {
     attention: all.filter(r => bucketOf(r) === 'attention').length,
@@ -325,6 +340,20 @@ export default function UnmatchedPayments() {
                           <div className="font-medium text-gray-900">{row.booking.ref}</div>
                           <div className="text-xs text-gray-500">{row.booking.guest}</div>
                         </>
+                      ) : row.willBeBooked ? (
+                        <>
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                            Being written
+                          </span>
+                          <div className="font-medium text-gray-900 mt-1">{row.willBeBooked.ref}</div>
+                          <div className="text-xs text-gray-500">
+                            {row.willBeBooked.guest || '—'} · {row.willBeBooked.hotel}
+                          </div>
+                          <div className="text-[11px] text-gray-400 mt-0.5">
+                            The guest paid and their browser never came back. This becomes a booking
+                            on its own — nothing to do.
+                          </div>
+                        </>
                       ) : row.waiting ? (
                         <>
                           <span className="text-xs text-gray-500">Still being booked</span>
@@ -409,17 +438,23 @@ export default function UnmatchedPayments() {
       <ConfirmDialog
         open={returning !== null}
         tone="danger"
-        title={`Return ${returning?.amount ?? ''} ${returning?.currency ?? ''} to the guest?`}
+        title={
+          returning?.willBeBooked
+            ? `Write booking ${returning.willBeBooked.ref} for this payment?`
+            : `Return ${returning?.amount ?? ''} ${returning?.currency ?? ''} to the guest?`
+        }
         lines={returning ? [
           <>Transaction <span className="font-mono text-xs">{returning.transactionId}</span></>,
           <>Reference <span className="font-mono text-xs">{returning.reference || '—'}</span></>,
         ] : []}
         warning={
-          returning?.waiting
-            ? `This payment is only ${minutesAgo(returning.at)} old and the booking behind it may still be being written — returning it now would take the money back from a guest who is buying. Only do this if you know the booking failed. It cannot be undone.`
-            : 'This sends the money back at the bank and cannot be undone.'
+          returning?.willBeBooked
+            ? `There is an unfinished booking behind this payment (${returning.willBeBooked.ref}). Pressing this will write that booking and email the guest rather than return anything — which is almost certainly what you want. Nothing is sent back unless the booking cannot be made.`
+            : returning?.waiting
+              ? `This payment is only ${minutesAgo(returning.at)} old and the booking behind it may still be being written — returning it now would take the money back from a guest who is buying. Only do this if you know the booking failed. It cannot be undone.`
+              : 'This sends the money back at the bank and cannot be undone.'
         }
-        confirmLabel="Return it"
+        confirmLabel={returning?.willBeBooked ? 'Write the booking' : 'Return it'}
         cancelLabel="Leave it"
         busy={busy !== null}
         onCancel={() => setReturning(null)}
