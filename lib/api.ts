@@ -2400,6 +2400,13 @@ export interface BookingDraftList {
   page: number
   limit: number
   counts: { live: number; expired: number; paid: number; open: number; all: number }
+  /** What each window tab would show, already filtered the same way the
+   *  list is, so a tab's number is what pressing it gives you. */
+  windows: { h24: number; h48: number; all: number }
+  /** The window in force: '24', '48' or 'all'. Not always what was asked
+   *  for -- a search is answered from every row there is. */
+  within: '24' | '48' | 'all'
+  searchedEverything: boolean
   /** How long a row is kept before it is purged, and how long the guest's
    *  button lasts. The two are deliberately very different. */
   keepDays: number

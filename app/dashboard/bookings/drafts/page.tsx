@@ -29,6 +29,22 @@ import { fetchBookingDrafts, BookingDraftRow, BookingDraftList } from '../../../
  *  that was about to be written.
  */
 
+/** How far back the list looks.
+ *
+ *  A day by default, which is the owner's call (2026-12-07) and the right
+ *  one: a row older than the sweep's two-day window cannot turn into a
+ *  booking or a refund any more, so it is a dead row, and the screen was
+ *  filling with them. Two days is the whole window money can still arrive
+ *  in, and `all` is here because a row somebody has gone looking for
+ *  should be findable. Rows are deleted by themselves after `keepDays`,
+ *  so `all` never grows far past that.
+ */
+const WINDOWS: { key: '24' | '48' | 'all'; label: string }[] = [
+  { key: '24', label: 'Last 24 hours' },
+  { key: '48', label: 'Last 48 hours' },
+  { key: 'all', label: 'All' },
+]
+
 const STATE_LABEL: Record<string, string> = {
   live: 'Still paying',
   expired: 'Not paid',
@@ -72,6 +88,7 @@ export default function BookingDraftsPage() {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [within, setWithin] = useState<'24' | '48' | 'all'>('24')
 
   const load = useCallback(async () => {
     const token = localStorage.getItem('adminToken')
@@ -86,6 +103,7 @@ export default function BookingDraftsPage() {
       // is the real one.
       const res = await fetchBookingDrafts(token, {
         state: 'open',
+        within,
         ...(query ? { q: query } : {}),
         page: String(page),
         limit: '25',
@@ -97,12 +115,11 @@ export default function BookingDraftsPage() {
     } finally {
       setLoading(false)
     }
-  }, [query, page])
+  }, [query, page, within])
 
   useEffect(() => { void load() }, [load])
 
   const rows: BookingDraftRow[] = data?.drafts || []
-  const counts = data?.counts
   const pages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1
 
   return (
@@ -144,11 +161,48 @@ export default function BookingDraftsPage() {
 
       <div className="rounded-lg border border-gray-200 bg-white">
         <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 p-4">
-          <p className="text-sm text-gray-600">
-            {typeof counts?.open === 'number'
-              ? `${counts.open} draft${counts.open === 1 ? '' : 's'}`
-              : ' '}
-          </p>
+          {/* The window. Counts come from the same request, already
+              filtered the same way, so a tab says what pressing it
+              gives you rather than a number from somewhere else. */}
+          <div className="inline-flex rounded-md border border-gray-300 p-0.5">
+            {WINDOWS.map((w) => {
+              const n = data?.windows
+                ? w.key === '24' ? data.windows.h24
+                  : w.key === '48' ? data.windows.h48
+                    : data.windows.all
+                : null
+              const on = within === w.key
+              return (
+                <button
+                  key={w.key}
+                  type="button"
+                  onClick={() => { setWithin(w.key); setPage(1) }}
+                  className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                    on
+                      ? 'bg-primary-600 text-white'
+                      : 'text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  {w.label}
+                  {n !== null && (
+                    <span className={on ? 'ml-1.5 text-primary-100' : 'ml-1.5 text-gray-400'}>
+                      {n}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* A search is answered from every row there is, whatever is
+              selected -- being told a reference does not exist because it
+              is twenty-six hours old would be a bug wearing a filter's
+              clothes. So say so when that happens. */}
+          {data?.searchedEverything && (
+            <p className="text-sm text-gray-500">
+              Searched every draft, not just the window.
+            </p>
+          )}
 
           <form
             className="ml-auto flex items-center gap-2"
@@ -175,9 +229,24 @@ export default function BookingDraftsPage() {
         {error && <p className="px-4 py-6 text-sm text-red-600">{error}</p>}
         {!error && loading && <p className="px-4 py-10 text-center text-sm text-gray-500">Loading…</p>}
         {!error && !loading && rows.length === 0 && (
-          <p className="px-4 py-10 text-center text-sm text-gray-500">
-            No drafts. Every stay that reached the card form was paid for.
-          </p>
+          <div className="px-4 py-10 text-center text-sm text-gray-500">
+            {within === 'all' || !data?.windows?.all ? (
+              <p>No drafts. Every stay that reached the card form was paid for.</p>
+            ) : (
+              <>
+                <p>
+                  No drafts in the {within === '24' ? 'last 24 hours' : 'last 48 hours'}.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => { setWithin('all'); setPage(1) }}
+                  className="mt-2 font-medium text-primary-600 hover:text-primary-700"
+                >
+                  Show all {data.windows.all}
+                </button>
+              </>
+            )}
+          </div>
         )}
 
         {!error && !loading && rows.length > 0 && (
