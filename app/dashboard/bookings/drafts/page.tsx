@@ -6,13 +6,12 @@ import {
   MagnifyingGlassIcon,
   ArrowPathIcon,
   ClockIcon,
-  CheckCircleIcon,
   XCircleIcon,
   CreditCardIcon,
 } from '@heroicons/react/24/outline'
 import { fetchBookingDrafts, BookingDraftRow, BookingDraftList } from '../../../../lib/api'
 
-/** Unfinished bookings.
+/** Drafts: stays that reached the card form and were not paid for.
  *
  *  Deliberately not part of Bookings, and deliberately read-only.
  *
@@ -33,21 +32,12 @@ import { fetchBookingDrafts, BookingDraftRow, BookingDraftList } from '../../../
 const STATE_LABEL: Record<string, string> = {
   live: 'Still paying',
   expired: 'Not paid',
-  paid: 'Became a booking',
 }
 
 const STATE_STYLE: Record<string, string> = {
   live: 'bg-amber-50 text-amber-700 ring-amber-600/20',
   expired: 'bg-gray-100 text-gray-600 ring-gray-500/20',
-  paid: 'bg-green-50 text-green-700 ring-green-600/20',
 }
-
-const TABS: { key: string; label: string }[] = [
-  { key: 'live', label: 'Still paying' },
-  { key: 'expired', label: 'Not paid' },
-  { key: 'paid', label: 'Became a booking' },
-  { key: '', label: 'All' },
-]
 
 const when = (value: string | null) => {
   if (!value) return '—'
@@ -79,7 +69,6 @@ export default function BookingDraftsPage() {
   const [data, setData] = useState<BookingDraftList | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [state, setState] = useState('live')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
@@ -91,8 +80,12 @@ export default function BookingDraftsPage() {
     setLoading(true)
     setError('')
     try {
+      // Drafts only, always. The screen is one list and nothing else --
+      // a booking that was paid for belongs in Bookings, where it is, and
+      // showing it here too only raises the question of which of the two
+      // is the real one.
       const res = await fetchBookingDrafts(token, {
-        ...(state ? { state } : {}),
+        state: 'open',
         ...(query ? { q: query } : {}),
         page: String(page),
         limit: '25',
@@ -104,7 +97,7 @@ export default function BookingDraftsPage() {
     } finally {
       setLoading(false)
     }
-  }, [state, query, page])
+  }, [query, page])
 
   useEffect(() => { void load() }, [load])
 
@@ -116,12 +109,13 @@ export default function BookingDraftsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-900">Unfinished bookings</h1>
+          <h1 className="text-2xl font-semibold text-gray-900">Drafts</h1>
           <p className="mt-1 max-w-3xl text-sm text-gray-500">
-            Stays somebody opened the card form for and has not paid for. These are
-            not bookings: no room is held, the property is expecting nobody, and no
+            Stays somebody opened the card form for and has not paid for. A draft is
+            not a booking: no room is held, the property is expecting nobody, and no
             email has gone out. Nothing here needs doing — it is shown so you can see
-            what is happening on the checkout page.
+            what is happening on the checkout page. A draft that gets paid for leaves
+            this list and appears in Bookings.
           </p>
         </div>
         <button
@@ -150,31 +144,11 @@ export default function BookingDraftsPage() {
 
       <div className="rounded-lg border border-gray-200 bg-white">
         <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 p-4">
-          <div className="flex flex-wrap gap-2">
-            {TABS.map((tab) => {
-              const n =
-                tab.key === 'live' ? counts?.live
-                : tab.key === 'expired' ? counts?.expired
-                : tab.key === 'paid' ? counts?.paid
-                : counts?.all
-              const on = state === tab.key
-              return (
-                <button
-                  key={tab.key || 'all'}
-                  type="button"
-                  onClick={() => { setState(tab.key); setPage(1) }}
-                  className={`rounded-full px-4 py-1.5 text-sm font-medium ${
-                    on ? 'bg-primary-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  {tab.label}
-                  {typeof n === 'number' && (
-                    <span className={`ml-2 ${on ? 'text-white/80' : 'text-gray-500'}`}>{n}</span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
+          <p className="text-sm text-gray-600">
+            {typeof counts?.open === 'number'
+              ? `${counts.open} draft${counts.open === 1 ? '' : 's'}`
+              : ' '}
+          </p>
 
           <form
             className="ml-auto flex items-center gap-2"
@@ -202,7 +176,7 @@ export default function BookingDraftsPage() {
         {!error && loading && <p className="px-4 py-10 text-center text-sm text-gray-500">Loading…</p>}
         {!error && !loading && rows.length === 0 && (
           <p className="px-4 py-10 text-center text-sm text-gray-500">
-            Nothing here. Every stay that reached the card form was paid for.
+            No drafts. Every stay that reached the card form was paid for.
           </p>
         )}
 
@@ -227,14 +201,6 @@ export default function BookingDraftsPage() {
                     <tr key={row.bookingRef} className="align-top hover:bg-gray-50">
                       <td className="whitespace-nowrap px-4 py-4 font-mono text-xs font-semibold text-gray-900">
                         {row.bookingRef}
-                        {row.state === 'paid' && (
-                          <Link
-                            href={`/dashboard/bookings?search=${encodeURIComponent(row.bookingRef)}`}
-                            className="mt-1 block font-sans text-xs font-normal text-primary-600 hover:underline"
-                          >
-                            Open the booking →
-                          </Link>
-                        )}
                       </td>
                       <td className="px-4 py-4">
                         <div className="font-medium text-gray-900">{row.guest || '—'}</div>
@@ -268,7 +234,6 @@ export default function BookingDraftsPage() {
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${STATE_STYLE[row.state]}`}
                         >
                           {row.state === 'live' && <ClockIcon className="h-3.5 w-3.5" />}
-                          {row.state === 'paid' && <CheckCircleIcon className="h-3.5 w-3.5" />}
                           {row.state === 'expired' && <XCircleIcon className="h-3.5 w-3.5" />}
                           {STATE_LABEL[row.state]}
                         </span>
@@ -281,7 +246,7 @@ export default function BookingDraftsPage() {
                       </td>
                       <td className="px-4 py-4">
                         <div className="text-gray-900">{row.references.length}</div>
-                        {row.references.length > 0 && row.state !== 'paid' && (
+                        {row.references.length > 0 && (
                           <Link
                             href={`/dashboard/payments?search=${encodeURIComponent(row.references[row.references.length - 1])}`}
                             className="mt-1 inline-flex items-center gap-1 text-xs text-primary-600 hover:underline"

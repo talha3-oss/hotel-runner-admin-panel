@@ -45,13 +45,13 @@ const navigation = [
     href: '/dashboard/bookings',
     icon: CalendarDaysIcon,
     moduleKey: 'bookings',
-    // Unfinished bookings sit under Bookings rather than beside it, and on
-    // their own page rather than in the list. They are not bookings --
-    // nothing is held and nobody is expected -- so a desk working through
-    // arrivals should never have to read past them.
+    // Drafts sit under Bookings rather than beside it, and on their own
+    // page rather than in the list. They are not bookings -- nothing is
+    // held and nobody is expected -- so a desk working through arrivals
+    // should never have to read past them.
     children: [
       { name: 'All bookings', href: '/dashboard/bookings' },
-      { name: 'Unfinished', href: '/dashboard/bookings/drafts' },
+      { name: 'Drafts', href: '/dashboard/bookings/drafts' },
     ],
   },
   { name: 'Coupons', href: '/dashboard/coupons', icon: TicketIcon, moduleKey: 'coupons' },

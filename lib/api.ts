@@ -2399,7 +2399,7 @@ export interface BookingDraftList {
   total: number
   page: number
   limit: number
-  counts: { live: number; expired: number; paid: number; all: number }
+  counts: { live: number; expired: number; paid: number; open: number; all: number }
   /** How long a row is kept before it is purged, and how long the guest's
    *  button lasts. The two are deliberately very different. */
   keepDays: number
