@@ -133,7 +133,7 @@ export default function BookingDraftsPage() {
       <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
         <p>
           A guest&apos;s <strong>Pay</strong> button lasts {data?.minutes ?? 30} minutes. The row
-          itself is kept for {data?.keepDays ?? 14} days and then deleted by itself.
+          itself is kept for {data?.keepDays ?? 3} days and then deleted by itself.
         </p>
         <p className="mt-1 text-blue-800">
           That difference is on purpose: a payment can appear at the bank long after
