@@ -205,8 +205,9 @@ function ScheduleBox({
       {minutes ? (
         <p className="mt-2 text-xs text-amber-800/80">
           Counted from when they opened the payment page, and sent once — never twice for
-          the same booking. Only to guests with no account: a guest who has one already
-          sees the unfinished booking in My Bookings with a button on it.
+          the same booking. Everyone gets it, with or without an account; a guest who has
+          one is sent to My Bookings and asked to sign in, because an address with an
+          account cannot pay without signing in.
           {Number(days) > 0 && on && (
             <> Right now that is <strong>{delayWords(Number(days))}</strong> after they left.</>
           )}
