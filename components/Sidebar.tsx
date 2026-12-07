@@ -26,6 +26,7 @@ import {
   DocumentDuplicateIcon,
   PhotoIcon,
   MegaphoneIcon,
+  ChevronDownIcon,
 } from '@heroicons/react/24/outline'
 
 const navigation = [
@@ -39,7 +40,20 @@ const navigation = [
   { name: 'Rate Plans', href: '/dashboard/rate-plans', icon: TagIcon, moduleKey: 'ratePlans' },
   { name: 'Rates & Availability', href: '/dashboard/rates', icon: TableCellsIcon, moduleKey: 'ari' },
   { name: 'Extras', href: '/dashboard/extras', icon: SparklesIcon, moduleKey: 'extras' },
-  { name: 'Bookings', href: '/dashboard/bookings', icon: CalendarDaysIcon, moduleKey: 'bookings' },
+  {
+    name: 'Bookings',
+    href: '/dashboard/bookings',
+    icon: CalendarDaysIcon,
+    moduleKey: 'bookings',
+    // Unfinished bookings sit under Bookings rather than beside it, and on
+    // their own page rather than in the list. They are not bookings --
+    // nothing is held and nobody is expected -- so a desk working through
+    // arrivals should never have to read past them.
+    children: [
+      { name: 'All bookings', href: '/dashboard/bookings' },
+      { name: 'Unfinished', href: '/dashboard/bookings/drafts' },
+    ],
+  },
   { name: 'Coupons', href: '/dashboard/coupons', icon: TicketIcon, moduleKey: 'coupons' },
   { name: 'FAQs', href: '/dashboard/faqs', icon: QuestionMarkCircleIcon, moduleKey: 'faqs' },
   { name: 'Blog', href: '/dashboard/blog', icon: NewspaperIcon, moduleKey: 'blog' },
@@ -51,6 +65,90 @@ const navigation = [
   { name: 'Settings', href: '/dashboard/settings', icon: CogIcon, moduleKey: 'settings' },
   { name: 'Team Members', href: '/dashboard/team', icon: IdentificationIcon, moduleKey: 'team' },
 ]
+
+type NavChild = { name: string; href: string }
+
+/** One row of the sidebar, with its children underneath when it has any.
+ *
+ *  Shared by the mobile and desktop lists so the two cannot drift; `size`
+ *  is the only thing that differed between them.
+ */
+function NavRow({
+  item,
+  pathname,
+  size,
+  onNavigate,
+}: {
+  item: { name: string; href: string; icon: React.ComponentType<{ className?: string }>; children?: NavChild[] }
+  pathname: string
+  size: 'base' | 'sm'
+  onNavigate?: () => void
+}) {
+  const children = item.children || []
+  // Open when you are already somewhere inside it, so arriving at a child
+  // by a link -- or reloading on one -- does not hide where you are.
+  const inside = pathname === item.href || pathname.startsWith(`${item.href}/`)
+  const [open, setOpen] = useState(inside)
+  useEffect(() => { if (inside) setOpen(true) }, [inside])
+
+  const text = size === 'base' ? 'text-base' : 'text-sm'
+  const gap = size === 'base' ? 'mr-4' : 'mr-3'
+  const icon = size === 'base' ? 'h-6 w-6' : 'h-6 w-6'
+
+  if (children.length === 0) {
+    const isActive = pathname === item.href
+    return (
+      <Link
+        href={item.href}
+        onClick={onNavigate}
+        className={`group flex items-center px-2 py-2 ${text} font-medium rounded-md ${
+          isActive ? 'bg-primary-100 text-primary-900' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+        }`}
+      >
+        <item.icon className={`${gap} flex-shrink-0 ${icon} ${isActive ? 'text-primary-500' : 'text-gray-400 group-hover:text-gray-500'}`} />
+        {item.name}
+      </Link>
+    )
+  }
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className={`group flex w-full items-center px-2 py-2 ${text} font-medium rounded-md ${
+          inside ? 'text-primary-900' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+        }`}
+      >
+        <item.icon className={`${gap} flex-shrink-0 ${icon} ${inside ? 'text-primary-500' : 'text-gray-400 group-hover:text-gray-500'}`} />
+        <span className="flex-1 text-left">{item.name}</span>
+        <ChevronDownIcon className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="mt-1 space-y-1 pl-11">
+          {children.map((child) => {
+            const isActive = pathname === child.href
+            return (
+              <Link
+                key={child.href}
+                href={child.href}
+                onClick={onNavigate}
+                className={`block rounded-md px-2 py-1.5 ${text} ${
+                  isActive
+                    ? 'bg-primary-100 font-medium text-primary-900'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                }`}
+              >
+                {child.name}
+              </Link>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
 
 type StoredAdminUser = {
   isSuperAdmin?: boolean
@@ -99,23 +197,15 @@ export default function Sidebar() {
               <h1 className="text-2xl font-bold text-primary-600">LUXOTEL</h1>
             </div>
             <nav className="mt-5 px-2 space-y-1">
-              {visibleNav.map((item) => {
-                const isActive = pathname === item.href
-                return (
-                  <Link
-                    key={item.name}
-                    href={item.href}
-                    className={`group flex items-center px-2 py-2 text-base font-medium rounded-md ${
-                      isActive
-                        ? 'bg-primary-100 text-primary-900'
-                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                    }`}
-                  >
-                    <item.icon className={`mr-4 flex-shrink-0 h-6 w-6 ${isActive ? 'text-primary-500' : 'text-gray-400 group-hover:text-gray-500'}`} />
-                    {item.name}
-                  </Link>
-                )
-              })}
+              {visibleNav.map((item) => (
+                <NavRow
+                  key={item.name}
+                  item={item}
+                  pathname={pathname}
+                  size="base"
+                  onNavigate={() => setSidebarOpen(false)}
+                />
+              ))}
             </nav>
           </div>
         </div>
@@ -129,23 +219,9 @@ export default function Sidebar() {
               <h1 className="text-2xl font-bold text-primary-600">LUXOTEL</h1>
             </div>
             <nav className="mt-5 flex-1 px-2 bg-white space-y-1">
-              {visibleNav.map((item) => {
-                const isActive = pathname === item.href
-                return (
-                  <Link
-                    key={item.name}
-                    href={item.href}
-                    className={`group flex items-center px-2 py-2 text-sm font-medium rounded-md ${
-                      isActive
-                        ? 'bg-primary-100 text-primary-900'
-                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                    }`}
-                  >
-                    <item.icon className={`mr-3 flex-shrink-0 h-6 w-6 ${isActive ? 'text-primary-500' : 'text-gray-400 group-hover:text-gray-500'}`} />
-                    {item.name}
-                  </Link>
-                )
-              })}
+              {visibleNav.map((item) => (
+                <NavRow key={item.name} item={item} pathname={pathname} size="sm" />
+              ))}
             </nav>
           </div>
         </div>

@@ -2359,3 +2359,64 @@ export async function fetchRateTigerLog(token: string, id: string): Promise<Rate
   })
   return res.json()
 }
+
+/** An unfinished booking: a stay somebody opened the card form for and
+ *  has not paid for.
+ *
+ *  Not a booking. Nothing is held by one, the property is not expecting
+ *  anybody, and no email has gone out -- all of that waits on the money.
+ *  It is listed on its own screen for exactly that reason.
+ */
+export interface BookingDraftRow {
+  bookingRef: string
+  /** live: the guest can still finish it. expired: the half hour ran out.
+   *  paid: it became a booking. */
+  state: 'live' | 'expired' | 'paid'
+  guest: string | null
+  email: string
+  hasAccount: boolean
+  hotelName: string
+  checkIn: string
+  checkOut: string
+  nights: number
+  adults: number
+  children: number
+  amount: number
+  currency: string
+  mode: string
+  /** One LUXP- per attempt at the card form. Also what to search for on
+   *  Payments when there is money to account for. */
+  references: string[]
+  createdAt: string
+  expiresAt: string
+  usedAt: string | null
+  bookingId: string | null
+}
+
+export interface BookingDraftList {
+  success: boolean
+  drafts: BookingDraftRow[]
+  total: number
+  page: number
+  limit: number
+  counts: { live: number; expired: number; paid: number; all: number }
+  /** How long a row is kept before it is purged, and how long the guest's
+   *  button lasts. The two are deliberately very different. */
+  keepDays: number
+  minutes: number
+}
+
+export async function fetchBookingDrafts(
+  token: string,
+  query: Record<string, string> = {}
+): Promise<BookingDraftList> {
+  const queryString = new URLSearchParams(query).toString()
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/bookings/drafts${queryString ? `?${queryString}` : ''}`,
+    {
+      headers: { Authorization: `Bearer ${token}`, 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      cache: 'no-store',
+    }
+  )
+  return res.json()
+}
