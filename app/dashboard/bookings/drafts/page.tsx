@@ -8,6 +8,7 @@ import {
   ClockIcon,
   XCircleIcon,
   CreditCardIcon,
+  EnvelopeIcon,
 } from '@heroicons/react/24/outline'
 import { fetchBookingDrafts, BookingDraftRow, BookingDraftList } from '../../../../lib/api'
 
@@ -260,6 +261,7 @@ export default function BookingDraftsPage() {
                   <th className="px-4 py-3">Amount</th>
                   <th className="px-4 py-3">Started</th>
                   <th className="px-4 py-3">State</th>
+                  <th className="px-4 py-3">Reminder</th>
                   <th className="px-4 py-3">Card attempts</th>
                 </tr>
               </thead>
@@ -311,6 +313,31 @@ export default function BookingDraftsPage() {
                         )}
                         {row.state === 'expired' && (
                           <div className="mt-1 text-xs text-gray-400">nothing charged</div>
+                        )}
+                      </td>
+                      {/* Whether the "you did not finish booking" email has
+                          gone to this guest. The owner asked for it
+                          (2026-12-07) after a day's worth of reminders went
+                          out at once and there was no way to tell from here
+                          which rows they were.
+
+                          "Not yet" rather than "never", because a blank
+                          means one of three things and this screen cannot
+                          tell them apart: the email is switched off in
+                          Settings, the delay has not passed, or the row
+                          predates the feature. Each draft gets one
+                          reminder, ever. */}
+                      <td className="whitespace-nowrap px-4 py-4">
+                        {row.remindedAt ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
+                            <EnvelopeIcon className="h-3.5 w-3.5" />
+                            Sent
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">not yet</span>
+                        )}
+                        {row.remindedAt && (
+                          <div className="mt-1 text-xs text-gray-500">{when(row.remindedAt)}</div>
                         )}
                       </td>
                       <td className="px-4 py-4">

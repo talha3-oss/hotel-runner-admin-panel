@@ -2403,6 +2403,12 @@ export interface BookingDraftRow {
   expiresAt: string
   usedAt: string | null
   bookingId: string | null
+  /** When the "you did not finish booking" email went out, or null if it
+   *  has not. Each draft gets one, ever. A row can be null for three
+   *  different reasons -- the email is switched off, the delay has not
+   *  passed, or it was written before the reminder existed -- so the
+   *  screen says "not yet" rather than "never". */
+  remindedAt: string | null
 }
 
 export interface BookingDraftList {
