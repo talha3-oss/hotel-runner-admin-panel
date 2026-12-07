@@ -98,7 +98,11 @@ export default function UnmatchedPayments() {
   /** The payment whose return is being agreed. In the page rather than a
    *  browser box: this is the screen where money goes back to a guest,
    *  and an unstyled alert reads like a fault rather than a question. */
-  const [returning, setReturning] = useState<Row | null>(null)
+  // Which row is being asked about, and which of the two things is being
+  // asked. A payment with an unfinished booking behind it can go either
+  // way -- write the stay, or send the money back over the top of it --
+  // and they are different questions with different warnings.
+  const [returning, setReturning] = useState<{ row: Row; force: boolean } | null>(null)
   const [view, setView] = useState<View>('attention')
   const [query, setQuery] = useState('')
 
@@ -121,7 +125,7 @@ export default function UnmatchedPayments() {
 
   /** Give one payment back now. The sweep would get to it on its own;
    *  this is for when somebody is standing there. */
-  const giveBack = async (row: Row) => {
+  const giveBack = async (row: Row, force: boolean) => {
     setReturning(null)
     setBusy(row.transactionId); setMsg(null)
     try {
@@ -129,7 +133,10 @@ export default function UnmatchedPayments() {
       const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/return`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ transactionId: row.transactionId }),
+        // force: send the money back even though a booking could be
+        // written from it. The desk has spoken to the guest; it knows
+        // something the rescue pass does not.
+        body: JSON.stringify({ transactionId: row.transactionId, force }),
       }).then(r => r.json())
       setMsg({ ok: res.ok === true, text: res.message || (res.ok ? 'Returned.' : 'The bank refused the return.') })
       await load(hours)
@@ -410,9 +417,36 @@ export default function UnmatchedPayments() {
                           matters -- the server refuses outright if a
                           booking turns out to exist. During the wait it is
                           quieter, and the dialog says so. */}
-                      {orphan && (
+                      {/* Two presses where there is a booking waiting, and
+                          the quieter one is the refund. The pass writes
+                          that booking on its own within minutes, so
+                          pressing anything here is only for somebody in a
+                          hurry -- except the second button, which is the
+                          one case the machine cannot know about: the
+                          guest has rung to say they did not mean to pay.
+                          Leaving that out was wrong; it took a decision
+                          away from the only person holding the facts. */}
+                      {orphan && row.willBeBooked && (
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => setReturning({ row, force: false })}
+                            disabled={busy !== null}
+                            className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            {busy === row.transactionId ? 'Working…' : 'Write booking'}
+                          </button>
+                          <button
+                            onClick={() => setReturning({ row, force: true })}
+                            disabled={busy !== null}
+                            className="px-3 py-1.5 text-xs font-semibold text-red-700 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            Refund instead
+                          </button>
+                        </div>
+                      )}
+                      {orphan && !row.willBeBooked && (
                         <button
-                          onClick={() => setReturning(row)}
+                          onClick={() => setReturning({ row, force: false })}
                           disabled={busy !== null}
                           className={
                             row.waiting
@@ -437,28 +471,30 @@ export default function UnmatchedPayments() {
           same amount apart, and this cannot be taken back. */}
       <ConfirmDialog
         open={returning !== null}
-        tone="danger"
+        tone={returning && returning.row.willBeBooked && !returning.force ? 'primary' : 'danger'}
         title={
-          returning?.willBeBooked
-            ? `Write booking ${returning.willBeBooked.ref} for this payment?`
-            : `Return ${returning?.amount ?? ''} ${returning?.currency ?? ''} to the guest?`
+          returning?.row.willBeBooked && !returning.force
+            ? `Write booking ${returning.row.willBeBooked.ref} now?`
+            : `Return ${returning?.row.amount ?? ''} ${returning?.row.currency ?? ''} to the guest?`
         }
         lines={returning ? [
-          <>Transaction <span className="font-mono text-xs">{returning.transactionId}</span></>,
-          <>Reference <span className="font-mono text-xs">{returning.reference || '—'}</span></>,
+          <>Transaction <span className="font-mono text-xs">{returning.row.transactionId}</span></>,
+          <>Reference <span className="font-mono text-xs">{returning.row.reference || '—'}</span></>,
         ] : []}
         warning={
-          returning?.willBeBooked
-            ? `There is an unfinished booking behind this payment (${returning.willBeBooked.ref}). Pressing this will write that booking and email the guest rather than return anything — which is almost certainly what you want. Nothing is sent back unless the booking cannot be made.`
-            : returning?.waiting
-              ? `This payment is only ${minutesAgo(returning.at)} old and the booking behind it may still be being written — returning it now would take the money back from a guest who is buying. Only do this if you know the booking failed. It cannot be undone.`
-              : 'This sends the money back at the bank and cannot be undone.'
+          returning?.row.willBeBooked && !returning.force
+            ? 'The guest paid and their browser never came back. This writes their booking and emails them, and sends nothing back. It happens on its own within a few minutes in any case — this is only to do it now.'
+            : returning?.row.willBeBooked
+              ? `There is a booking waiting behind this payment (${returning.row.willBeBooked.ref}) and the guest paid for it. Only refund if you have spoken to them and they do not want the stay: the money goes back, the unfinished booking is closed, and neither can be undone from here.`
+              : returning?.row.waiting
+                ? `This payment is only ${minutesAgo(returning.row.at)} old and the booking behind it may still be being written — returning it now would take the money back from a guest who is buying. Only do this if you know the booking failed. It cannot be undone.`
+                : 'This sends the money back at the bank and cannot be undone.'
         }
-        confirmLabel={returning?.willBeBooked ? 'Write the booking' : 'Return it'}
+        confirmLabel={returning?.row.willBeBooked && !returning.force ? 'Write the booking' : 'Return it'}
         cancelLabel="Leave it"
         busy={busy !== null}
         onCancel={() => setReturning(null)}
-        onConfirm={() => { if (returning) void giveBack(returning) }}
+        onConfirm={() => { if (returning) void giveBack(returning.row, returning.force) }}
       />
     </div>
   )
