@@ -204,17 +204,17 @@ function ScheduleBox({
       {/* The one thing that is easy to get wrong about each of the two. */}
       {minutes ? (
         <p className="mt-2 text-xs text-amber-800/80">
-          Counted from the moment their half hour to pay ran out — not from when they
-          started — so nobody is written to while they can still finish. Sent once, never
-          twice for the same booking. Everyone gets it, with or without an account; a
-          guest who has one is sent to My Bookings and asked to sign in, because an
-          address with an account cannot pay without signing in.
+          Counted from the moment they opened the payment page, so the reminder reaches
+          them while they can still pay — the email says how many minutes they have left.
+          Keep it under 30: after half an hour the booking has expired and nobody, with an
+          account or without, can pay for it. Sent once, never twice for the same booking.
+          Everyone gets it; a guest with an account is sent to My Bookings and asked to
+          sign in, because an address with an account cannot pay without signing in.
           {Number(days) > 0 && on && (
             <>
-              {' '}Right now that is <strong>{delayWords(Number(days))}</strong> after the
-              booking window closed, which is about{' '}
-              <strong>{delayWords(Number(days) + 30)}</strong> after they opened the
-              payment page.
+              {' '}Right now that is <strong>{delayWords(Number(days))}</strong> after they
+              opened the payment page, leaving them about{' '}
+              <strong>{delayWords(Math.max(0, 30 - Number(days)))}</strong> to finish.
             </>
           )}
         </p>
