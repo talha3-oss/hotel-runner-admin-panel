@@ -416,9 +416,19 @@ interface AuthPageContent {
   signup: Record<string, string | string[] | AuthFaq[]>
 }
 
-const AUTH_FIELDS: { group: 'login' | 'signup'; field: string; label: string; hint?: string; lines?: number }[] = [
+const AUTH_FIELDS: {
+  group: 'login' | 'signup'
+  field: string
+  label: string
+  hint?: string
+  lines?: number
+  /** 'terms' puts the field in the small-print block of its own rather
+   *  than in the page's main grid. */
+  block?: 'terms'
+}[] = [
   { group: 'login', field: 'heroTitle', label: 'Banner heading', hint: 'The large word over the picture.' },
   { group: 'login', field: 'formHeading', label: 'Form heading' },
+  { group: 'login', field: 'formButton', label: 'Sign-in button', hint: 'The words on the button that signs a guest in.' },
   { group: 'login', field: 'sideHeading', label: 'Side heading', hint: 'Over the sign-up invitation.' },
   { group: 'login', field: 'sideText', label: 'Side text', lines: 2 },
   { group: 'login', field: 'sideButton', label: 'Sign-up button' },
@@ -433,6 +443,12 @@ const AUTH_FIELDS: { group: 'login' | 'signup'; field: string; label: string; hi
   { group: 'signup', field: 'savingsText', label: 'Savings text', lines: 3 },
   { group: 'signup', field: 'benefitsHeading', label: 'Benefits heading' },
   { group: 'signup', field: 'faqHeading', label: 'Questions heading' },
+  { group: 'signup', field: 'termsHeading', label: 'Small-print heading', block: 'terms' },
+  { group: 'signup', field: 'termsText', label: 'Small print', lines: 3, block: 'terms' },
+  { group: 'signup', field: 'termsLinkLabel', label: 'Link wording', block: 'terms',
+    hint: 'The part of the small print a guest can press. Leave it empty for no link at all.' },
+  { group: 'signup', field: 'termsLinkUrl', label: 'Where the link goes', block: 'terms',
+    hint: 'A full address, or one starting with / for a page on this site. Leave it empty and it uses the terms address from the Site tab, so changing it there moves this too.' },
 ]
 
 function AuthPagesTab() {
@@ -545,7 +561,7 @@ function AuthPagesTab() {
           <section className="pt-6 border-t border-gray-100">
             <h3 className="text-sm font-semibold text-gray-800 mb-4">Sign up page</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {AUTH_FIELDS.filter(f => f.group === 'signup').map(field)}
+              {AUTH_FIELDS.filter(f => f.group === 'signup' && !f.block).map(field)}
             </div>
 
             <div className="mt-5">
@@ -616,6 +632,19 @@ function AuthPagesTab() {
                   + Add a question
                 </button>
               )}
+            </div>
+
+            <div className="mt-6 pt-6 border-t border-gray-100">
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                The small print at the bottom
+              </label>
+              <p className="mb-3 text-xs text-gray-400">
+                The last thing on the sign-up page, under the questions. The link sits at the end of
+                the wording below it.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                {AUTH_FIELDS.filter(f => f.group === 'signup' && f.block === 'terms').map(field)}
+              </div>
             </div>
           </section>
 
