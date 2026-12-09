@@ -417,16 +417,21 @@ function SectionCard({ section, onEdit, onDelete, onMove, canMoveUp, canMoveDown
           {section.status === 'ACTIVE'
             ? <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-green-700 bg-green-50 border border-green-100 px-2 py-0.5 rounded-full"><CheckCircleIcon className="h-3 w-3" /> Active</span>
             : <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-gray-500 bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-full"><XCircleIcon className="h-3 w-3" /> Inactive</span>}
-          {/* A section the homepage has no block for. It was indistinguishable
-              from the eight that do appear, which is how a section nobody
-              could see ended up being edited. */}
+          {/* A section under a key of its own, rather than one of the eight
+              the homepage has a purpose-built block for. It still appears --
+              the homepage draws it from whatever fields are filled in -- so
+              this says which kind it is, not that it is invisible. */}
           {!block && (
-            <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
-              Not on the homepage
+            <span className="inline-block rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+              Custom section
             </span>
           )}
         </div>
-        {block && <p className="mb-2 text-[11px] text-gray-400">{block.where}</p>}
+        <p className="mb-2 text-[11px] text-gray-400">
+          {block
+            ? block.where
+            : 'Drawn from Title, Secondary Title, Description, Button and Image. With a picture it appears as a full-width feature band; without one, as a centred block of text. Sort Order places it on the page.'}
+        </p>
         {section.title && <p className="text-xs text-gray-500 line-clamp-1 mb-3 flex-1">{section.title}</p>}
         <div className="flex gap-2 mt-auto">
           {/* Order on this screen is order on the page now, so it is worth
@@ -1606,18 +1611,21 @@ export default function HomepagePage() {
             <form onSubmit={handleSectionSubmit} className="flex-1 overflow-y-auto p-6 space-y-8">
               {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
 
-              {/* Where this section comes out, and -- for a key the homepage
-                  has never heard of -- that it does not come out anywhere. */}
+              {/* Where this section comes out. Eight keys have a block built
+                  for them and only take certain fields; anything else is
+                  drawn from whatever is filled in here. */}
               {editingBlock ? (
                 <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
                   <strong>{editingBlock.label}.</strong> {editingBlock.where} Only the fields below
                   reach it — the rest have been left out rather than shown doing nothing.
                 </p>
               ) : (
-                <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                  The homepage draws eight sections, each by its own key, and this key is not one
-                  of them — so nothing set here appears on the site. It is kept, and it can be
-                  edited, but to change the homepage edit one of the eight instead.
+                <p className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
+                  <strong>Custom section.</strong> This key is not one of the eight the homepage has
+                  a block built for, so it is drawn from what is filled in here: Title, Secondary
+                  Title, Description, Button and Image. With a picture it appears as a full-width
+                  feature band, without one as a centred block of text. Sort Order decides where on
+                  the page it lands.
                 </p>
               )}
 
