@@ -422,13 +422,19 @@ const AUTH_FIELDS: {
   label: string
   hint?: string
   lines?: number
-  /** 'terms' puts the field in the small-print block of its own rather
-   *  than in the page's main grid. */
-  block?: 'terms'
+  /** Fields with a block are drawn in a titled group of their own rather
+   *  than in the page's main grid, which is the only way a screen with
+   *  this many fields on it stays readable. */
+  block?: 'terms' | 'tabs' | 'form' | 'loginTab'
 }[] = [
   { group: 'login', field: 'heroTitle', label: 'Banner heading', hint: 'The large word over the picture.' },
   { group: 'login', field: 'formHeading', label: 'Form heading' },
   { group: 'login', field: 'formButton', label: 'Sign-in button', hint: 'The words on the button that signs a guest in.' },
+  { group: 'login', field: 'breadcrumb', label: 'Trail line', hint: 'The small line under the picture.' },
+  { group: 'login', field: 'emailLabel', label: 'Email label' },
+  { group: 'login', field: 'emailPlaceholder', label: 'Email example', hint: 'The grey text inside the empty box.' },
+  { group: 'login', field: 'passwordLabel', label: 'Password label' },
+  { group: 'login', field: 'forgotLabel', label: 'Forgotten-password link' },
   { group: 'login', field: 'sideHeading', label: 'Side heading', hint: 'Over the sign-up invitation.' },
   { group: 'login', field: 'sideText', label: 'Side text', lines: 2 },
   { group: 'login', field: 'sideButton', label: 'Sign-up button' },
@@ -443,6 +449,31 @@ const AUTH_FIELDS: {
   { group: 'signup', field: 'savingsText', label: 'Savings text', lines: 3 },
   { group: 'signup', field: 'benefitsHeading', label: 'Benefits heading' },
   { group: 'signup', field: 'faqHeading', label: 'Questions heading' },
+  { group: 'signup', field: 'tabSignupSmall', label: 'Left tab, small line', block: 'tabs' },
+  { group: 'signup', field: 'tabSignupLabel', label: 'Left tab, big line', block: 'tabs' },
+  { group: 'signup', field: 'tabLoginSmall', label: 'Right tab, small line', block: 'tabs' },
+  { group: 'signup', field: 'tabLoginLabel', label: 'Right tab, big line', block: 'tabs' },
+  { group: 'signup', field: 'formHeading', label: 'Form heading', block: 'form' },
+  { group: 'signup', field: 'firstNameLabel', label: 'First name label', block: 'form' },
+  { group: 'signup', field: 'lastNameLabel', label: 'Last name label', block: 'form' },
+  { group: 'signup', field: 'emailLabel', label: 'Email label', block: 'form' },
+  { group: 'signup', field: 'passwordLabel', label: 'Password label', block: 'form' },
+  { group: 'signup', field: 'passwordPlaceholder', label: 'Password example', hint: 'The grey text inside the empty box.', block: 'form' },
+  { group: 'signup', field: 'consentText', label: 'The paragraph above the tick', lines: 2, block: 'form' },
+  { group: 'signup', field: 'agreeIntro', label: 'Tick line, opening words', block: 'form' },
+  { group: 'signup', field: 'agreeTermsLabel', label: 'Tick line, first link', hint: 'Goes to the terms address on the Site tab.', block: 'form' },
+  { group: 'signup', field: 'agreeJoin', label: 'Tick line, word between the links', block: 'form' },
+  { group: 'signup', field: 'agreePrivacyLabel', label: 'Tick line, second link', hint: 'Goes to the privacy address on the Site tab.', block: 'form' },
+  { group: 'signup', field: 'submitButton', label: 'Sign-up button', block: 'form' },
+  { group: 'signup', field: 'haveAccountText', label: 'Under the button', block: 'form' },
+  { group: 'signup', field: 'haveAccountLink', label: 'Under the button, the link', block: 'form' },
+  { group: 'signup', field: 'loginHeading', label: 'Heading', block: 'loginTab' },
+  { group: 'signup', field: 'loginEmailLabel', label: 'Email label', block: 'loginTab' },
+  { group: 'signup', field: 'loginPasswordLabel', label: 'Password label', block: 'loginTab' },
+  { group: 'signup', field: 'loginButton', label: 'Sign-in button', block: 'loginTab' },
+  { group: 'signup', field: 'forgotLabel', label: 'Forgotten-password link', block: 'loginTab' },
+  { group: 'signup', field: 'newHereText', label: 'Under the button', block: 'loginTab' },
+  { group: 'signup', field: 'newHereLink', label: 'Under the button, the link', block: 'loginTab' },
   { group: 'signup', field: 'termsHeading', label: 'Small-print heading', block: 'terms' },
   { group: 'signup', field: 'termsText', label: 'Small print', lines: 3, block: 'terms' },
   { group: 'signup', field: 'termsLinkLabel', label: 'Link wording', block: 'terms',
@@ -578,6 +609,39 @@ function AuthPagesTab() {
                 ))}
               </div>
               <p className="mt-1 text-xs text-gray-400">Their icons stay as they are; only the words change.</p>
+            </div>
+
+            <div className="mt-6 pt-6 border-t border-gray-100">
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">The two tabs</label>
+              <p className="mb-3 text-xs text-gray-400">
+                The pair of buttons over the form, one for joining and one for signing in.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                {AUTH_FIELDS.filter(f => f.group === 'signup' && f.block === 'tabs').map(field)}
+              </div>
+            </div>
+
+            <div className="mt-6 pt-6 border-t border-gray-100">
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">The sign-up form</label>
+              <p className="mb-3 text-xs text-gray-400">
+                Everything on the joining half: the heading, the names of the boxes, the paragraph
+                above the tick, and the button underneath.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                {AUTH_FIELDS.filter(f => f.group === 'signup' && f.block === 'form').map(field)}
+              </div>
+            </div>
+
+            <div className="mt-6 pt-6 border-t border-gray-100">
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                The &ldquo;log me in&rdquo; half
+              </label>
+              <p className="mb-3 text-xs text-gray-400">
+                What the same page shows once a guest presses the second tab.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                {AUTH_FIELDS.filter(f => f.group === 'signup' && f.block === 'loginTab').map(field)}
+              </div>
             </div>
 
             <div className="mt-6 pt-6 border-t border-gray-100">
