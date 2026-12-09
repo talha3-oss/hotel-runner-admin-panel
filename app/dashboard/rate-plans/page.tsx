@@ -585,20 +585,24 @@ export default function RatePlansPage() {
               />
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">A note about cancelling</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Cancellation &amp; Payment</label>
                 <textarea
                   rows={2}
                   value={formData.cancellationText}
                   onChange={(e) => setFormData((prev) => ({ ...prev, cancellationText: e.target.value }))}
                   className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  placeholder="e.g. Group bookings are quoted separately."
+                  placeholder="e.g. This rate is Non Cancellable."
                 />
                 <p className="mt-1 text-xs text-gray-400">
-                  The booking page always writes the terms themselves, from Settings &rarr; Cancellation
-                  Charges, with the guest&apos;s own arrival date and this hotel&apos;s check-in time.
-                  Anything written here is shown underneath them as a note from the property, so it is
-                  for what the policy cannot say &mdash; not for repeating it, which only goes out of
-                  date the next time the policy changes.
+                  Shown on the booking site exactly as written. End the sentence without a full stop
+                  &mdash; &ldquo;&hellip;until 3:00 PM (local time) on&rdquo; &mdash; and the site
+                  finishes it with the date that guest has to cancel by, worked out from their
+                  arrival and the free window under Settings &rarr; Cancellation Charges. Finish the
+                  sentence yourself and nothing is added.
+                </p>
+                <p className="mt-1 text-xs text-gray-400">
+                  Leave it empty and the site writes the whole line itself, from how the plan is paid
+                  for and that same deadline.
                 </p>
               </div>
 
