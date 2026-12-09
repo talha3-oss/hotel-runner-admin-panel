@@ -11,6 +11,8 @@ import {
   type EmailTemplate, type EmailBlock, type EmailBlockKind,
   type EmailSchedule, type EmailOptOut,
 } from '../../../lib/api'
+import { getApiAssetUrl } from '../../../lib/api'
+import ImageField from '../../../components/ImageField'
 
 // The emails the site sends, as the admin arranges them.
 //
@@ -25,12 +27,19 @@ import {
 /** How a field is asked for. Everything else is a single line. */
 const LONG_FIELDS = new Set(['text'])
 
+/** Fields that are a picture: uploaded or chosen from the gallery, rather
+ *  than an address typed by hand. What is stored is a full web address --
+ *  the email is opened in somebody else's mail client, which has no idea
+ *  what "/uploads/..." means. */
+const PICTURE_FIELDS = new Set(['logo'])
+
 const FIELD_LABEL: Record<string, string> = {
   title: 'Title',
   subtitle: 'Line under the title',
   text: 'Text',
   heading: 'Heading',
   image: 'Picture (full address)',
+  logo: 'Logo picture',
   label: 'Button label',
   url: 'Where it goes',
   // The hotel's notice is one email with three occasions, so it carries
@@ -731,7 +740,15 @@ export default function EmailDesigner() {
                           <label className="mb-1 block text-xs font-medium text-gray-600">
                             {FIELD_LABEL[field] || field}
                           </label>
-                          {LONG_FIELDS.has(field) ? (
+                          {PICTURE_FIELDS.has(field) ? (
+                            <ImageField
+                              value={b[field as keyof EmailBlock] as string || ''}
+                              onChange={(url) => setField(i, field, url ? getApiAssetUrl(url) : '')}
+                              hint="Shown at the top of this email in place of the title. Leave it empty to print the title as text instead. The title is still worth filling in: it is what a guest whose mail client blocks pictures sees."
+                              previewClass="h-20 w-full"
+                              allowSvg
+                            />
+                          ) : LONG_FIELDS.has(field) ? (
                             <textarea
                               rows={3}
                               value={b[field as keyof EmailBlock] as string || ''}

@@ -7,11 +7,16 @@ import {
   PencilIcon,
   TrashIcon,
   EyeIcon,
+  ArrowUpIcon,
+  ArrowDownIcon,
+  Squares2X2Icon,
+  ListBulletIcon,
 } from '@heroicons/react/24/outline'
 import {
   createAdminRoom,
   deleteAdminRoom,
   fetchAdminRooms,
+  reorderAdminRooms,
   fetchAdminRoomTypes,
   fetchHotels,
   getApiAssetUrl,
@@ -145,6 +150,27 @@ export default function RoomsPage() {
   const [formError, setFormError] = useState('')
   const [existingImages, setExistingImages] = useState<string[]>([])
 
+  // ── How the list is shown, and the order it is in ───────────────────────
+  //
+  // Cards or rows: the cards are good for picking a room out by its
+  // photograph and poor for comparing twenty of them, which is most of what
+  // this screen is used for. The choice is remembered per browser.
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  useEffect(() => {
+    const saved = localStorage.getItem('roomsViewMode')
+    if (saved === 'list' || saved === 'grid') setViewMode(saved)
+  }, [])
+  const chooseView = (mode: 'grid' | 'list') => {
+    setViewMode(mode)
+    localStorage.setItem('roomsViewMode', mode)
+  }
+
+  // The order shown while the server is catching up, so the arrows feel
+  // immediate. Cleared once the reload comes back, and whenever the filters
+  // change -- a place in one filtered list means nothing in another.
+  const [localOrder, setLocalOrder] = useState<string[] | null>(null)
+  const [movingKey, setMovingKey] = useState<string | null>(null)
+
   const loadData = useCallback(async () => {
     const token = localStorage.getItem('adminToken')
     if (!token) {
@@ -242,6 +268,54 @@ export default function RoomsPage() {
     }
     return Array.from(map.values())
   }, [filteredRooms])
+
+  // A place in the list only means anything within one hotel: rooms from two
+  // properties are never shown beside each other on the website, so putting
+  // them in order against each other would be ordering nothing. The server
+  // refuses a mixed list for the same reason.
+  const canReorder = hotelFilter !== 'all'
+
+  useEffect(() => { setLocalOrder(null) }, [hotelFilter, statusFilter, searchTerm])
+
+  const displayedGroups = useMemo(() => {
+    if (!localOrder) return groupedFilteredRooms
+    const byKey = new Map(groupedFilteredRooms.map((g) => [g.key, g]))
+    const placed = localOrder.map((k) => byKey.get(k)).filter(Boolean) as GroupedRoom[]
+    const seen = new Set(localOrder)
+    return [...placed, ...groupedFilteredRooms.filter((g) => !seen.has(g.key))]
+  }, [groupedFilteredRooms, localOrder])
+
+  const moveRoom = async (key: string, by: -1 | 1) => {
+    const list = [...displayedGroups]
+    const from = list.findIndex((g) => g.key === key)
+    const to = from + by
+    if (from < 0 || to < 0 || to >= list.length) return
+    ;[list[from], list[to]] = [list[to], list[from]]
+    setLocalOrder(list.map((g) => g.key))
+
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    setMovingKey(key)
+    setError('')
+    try {
+      // One id per room code -- whichever rate-plan row this card was built
+      // from. The server writes the place to all of that code's rows.
+      const ids = list.map((g) => g.plans[0]?.id).filter(Boolean) as string[]
+      const result = await reorderAdminRooms(token, ids)
+      if (!result.success) {
+        setError(result.message || 'Could not save the new order.')
+        setLocalOrder(null)
+        return
+      }
+      await loadData()
+      setLocalOrder(null)
+    } catch {
+      setError('Connection error while saving the order.')
+      setLocalOrder(null)
+    } finally {
+      setMovingKey(null)
+    }
+  }
 
   const openAddModal = () => {
     setEditingGroup(null)
@@ -571,8 +645,41 @@ export default function RoomsPage() {
                 </option>
               ))}
             </select>
+
+            {/* Cards or rows. Cards are good for picking a room out by its
+                photograph; rows are good for reading twenty of them, which
+                is most of what this screen is for. */}
+            <div className="flex overflow-hidden rounded-md border border-gray-300">
+              <button
+                type="button"
+                title="Cards"
+                aria-pressed={viewMode === 'grid'}
+                onClick={() => chooseView('grid')}
+                className={`px-3 py-2 ${viewMode === 'grid' ? 'bg-primary-600 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'}`}
+              >
+                <Squares2X2Icon className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                title="List"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => chooseView('list')}
+                className={`border-l border-gray-300 px-3 py-2 ${viewMode === 'list' ? 'bg-primary-600 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'}`}
+              >
+                <ListBulletIcon className="h-5 w-5" />
+              </button>
+            </div>
           </div>
         </div>
+
+        {/* Said rather than left to be discovered: the arrows are missing on
+            "All Hotels" and nothing on the screen would otherwise explain
+            why. */}
+        <p className="mt-3 text-xs text-gray-400">
+          {canReorder
+            ? 'The arrows on each room set the order guests see them in on the website.'
+            : 'Choose a hotel above to put its rooms in the order guests should see them.'}
+        </p>
       </div>
 
       {error && (
@@ -582,14 +689,19 @@ export default function RoomsPage() {
       {loading && <div className="rounded-md bg-white p-6 text-sm text-gray-600 shadow">Loading rooms...</div>}
 
       {!loading && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {groupedFilteredRooms.map((group) => (
-            <div key={group.key} className="bg-white rounded-lg shadow-md overflow-hidden">
-              <div className="relative">
+        <div className={viewMode === 'list' ? 'flex flex-col gap-3' : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'}>
+          {displayedGroups.map((group, index) => (
+            <div
+              key={group.key}
+              className={`bg-white rounded-lg shadow-md overflow-hidden ${
+                viewMode === 'list' ? 'flex flex-col sm:flex-row' : ''
+              } ${movingKey === group.key ? 'opacity-60' : ''}`}
+            >
+              <div className={`relative ${viewMode === 'list' ? 'sm:w-56 sm:shrink-0' : ''}`}>
                 <img
                   src={group.images[0] ? getApiAssetUrl(group.images[0]) : DEFAULT_IMAGE}
                   alt={group.name}
-                  className="w-full h-48 object-cover"
+                  className={viewMode === 'list' ? 'h-40 w-full object-cover sm:h-full' : 'w-full h-48 object-cover'}
                 />
                 <div className="absolute top-2 right-2">
                   {/* One badge for a room code that holds several rate plans,
@@ -612,7 +724,7 @@ export default function RoomsPage() {
                 </div>
               </div>
 
-              <div className="p-4">
+              <div className={`p-4 ${viewMode === 'list' ? 'flex-1 min-w-0' : ''}`}>
                 <div className="flex justify-between items-start mb-1">
                   <h3 className="text-lg font-semibold text-gray-900">{group.name}</h3>
                   <span className="text-sm font-medium text-gray-500">#{group.roomNumber}</span>
@@ -687,7 +799,31 @@ export default function RoomsPage() {
                   )}
                 </div>
 
-                <div className="flex space-x-2">
+                <div className="flex items-center space-x-2">
+                  {/* Where this room sits on the website. Only with a hotel
+                      chosen -- see the note above the list. */}
+                  {canReorder && (
+                    <div className="mr-1 flex overflow-hidden rounded-md border border-gray-300">
+                      <button
+                        type="button"
+                        title="Move up"
+                        disabled={index === 0 || movingKey !== null}
+                        onClick={() => moveRoom(group.key, -1)}
+                        className="px-1.5 py-1 text-gray-500 hover:bg-gray-50 disabled:opacity-25"
+                      >
+                        <ArrowUpIcon className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Move down"
+                        disabled={index === displayedGroups.length - 1 || movingKey !== null}
+                        onClick={() => moveRoom(group.key, 1)}
+                        className="border-l border-gray-300 px-1.5 py-1 text-gray-500 hover:bg-gray-50 disabled:opacity-25"
+                      >
+                        <ArrowDownIcon className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
                   <button onClick={() => handleViewGroup(group)} className="text-primary-600 hover:text-primary-800">
                     <EyeIcon className="h-5 w-5" />
                   </button>
@@ -701,7 +837,7 @@ export default function RoomsPage() {
               </div>
             </div>
           ))}
-          {groupedFilteredRooms.length === 0 && (
+          {displayedGroups.length === 0 && (
             <div className="col-span-full rounded-md bg-white p-6 text-sm text-gray-600 shadow">No rooms found with current filters.</div>
           )}
         </div>

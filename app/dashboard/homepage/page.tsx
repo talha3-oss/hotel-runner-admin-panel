@@ -143,6 +143,10 @@ interface SectionForm {
   badge: string; eyebrow: string; title: string; subtitle: string; description: string
   buttonLabel: string; buttonLink: string; secondaryButtonLabel: string; secondaryButtonLink: string
   buttonEnabled: boolean
+  // Whether the button opens the booking panel rather than going to an
+  // address. Health & Safety had no way to say this, so somebody gave its
+  // button "/" and it sent the guest back to the page they were already on.
+  buttonOpensPanel: boolean
   imageAlt: string
   // A background video for the section. Kept in content rather than as a
   // column of its own: it is one optional field, and adding a column means a
@@ -191,7 +195,7 @@ const TYPE_COLORS: Record<string, string> = {
 const EMPTY_FORM: SectionForm = {
   name:'', sectionKey:'', groupKey:'general', sectionType:'FEATURE', status:'ACTIVE', sortOrder:0,
   badge:'', eyebrow:'', title:'', subtitle:'', description:'',
-  buttonLabel:'', buttonLink:'', secondaryButtonLabel:'', secondaryButtonLink:'', buttonEnabled:true, imageAlt:'',
+  buttonLabel:'', buttonLink:'', secondaryButtonLabel:'', secondaryButtonLink:'', buttonEnabled:true, buttonOpensPanel:false, imageAlt:'',
   videoUrl:'',
   locationPlaceholder:'', secondaryTitle:'', secondaryDescription:'', cards:[],
   headingSize:60, headingWeight:300, bodySize:18,
@@ -328,6 +332,7 @@ function sectionToForm(section: HomePageSection): SectionForm {
     secondaryTitle: String(c.secondaryTitle || ''),
     secondaryDescription: String(c.secondaryDescription || ''),
     buttonEnabled: c.buttonEnabled !== false,
+    buttonOpensPanel: c.buttonOpensPanel === true,
     cards,
     headingSize: numOr(style.headingSize, 60),
     headingWeight: numOr(style.headingWeight, 300),
@@ -361,13 +366,14 @@ function buildContent(form: SectionForm, existing: unknown): Record<string, unkn
 function typeContent(form: SectionForm): Record<string, unknown> {
   switch (form.sectionType) {
     case 'HERO':
+      // The hero's button always opens the panel; there is nothing to choose.
       return { locationPlaceholder: form.locationPlaceholder, buttonEnabled: form.buttonEnabled }
     case 'TEXT':
       return { secondaryTitle: form.secondaryTitle, secondaryDescription: form.secondaryDescription }
     case 'LOCATION':
       return { cards: form.cards.map(({ _file: _f, ...card }) => card) }
     default:
-      return { buttonEnabled: form.buttonEnabled }
+      return { buttonEnabled: form.buttonEnabled, buttonOpensPanel: form.buttonOpensPanel }
   }
 }
 
@@ -1844,9 +1850,32 @@ export default function HomepagePage() {
                   <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 transition-opacity ${form.buttonEnabled ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
                     <Field label="Primary Button Label"><input className={inp} value={form.buttonLabel} onChange={e => sf({ buttonLabel: e.target.value })} placeholder="e.g. Book Now" /></Field>
                     {/* The hero's button opens the booking panel, so it takes
-                        a label and nothing else. */}
+                        a label and nothing else. Everywhere else the choice
+                        is the admin's: open the panel, or go to an address.
+                        Without it, a section whose button was meant to open
+                        the panel had to be given a link, and "/" is what it
+                        got -- a button that put the guest back on the page
+                        they were already reading. */}
                     {uses('button', true) && (
-                      <Field label="Primary Button URL"><input className={monoInp} value={form.buttonLink} onChange={e => sf({ buttonLink: e.target.value })} placeholder="/booking" /></Field>
+                      <Field label="Where the button goes">
+                        <div className="space-y-2">
+                          <label className="flex items-start gap-2 cursor-pointer select-none rounded-lg border border-gray-200 px-3 py-2">
+                            <input type="radio" className="mt-0.5" checked={!form.buttonOpensPanel}
+                                   onChange={() => sf({ buttonOpensPanel: false })} />
+                            <span className="text-sm text-gray-700">
+                              To an address
+                              <input className={monoInp + ' mt-1.5'} value={form.buttonLink}
+                                     onChange={e => sf({ buttonLink: e.target.value, buttonOpensPanel: false })}
+                                     placeholder="/gift-cards" />
+                            </span>
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer select-none rounded-lg border border-gray-200 px-3 py-2">
+                            <input type="radio" checked={form.buttonOpensPanel}
+                                   onChange={() => sf({ buttonOpensPanel: true })} />
+                            <span className="text-sm text-gray-700">Opens the Book Now panel</span>
+                          </label>
+                        </div>
+                      </Field>
                     )}
                     {/* No block on the homepage draws a second button. Offered
                         only on a section of somebody's own, where it is at

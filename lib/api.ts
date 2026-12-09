@@ -201,6 +201,18 @@ export async function reorderAdminRoomTypes(token: string, ids: string[]) {
   return res.json()
 }
 
+/** Saves the order of the rooms within one hotel: one room id per room code,
+ *  top to bottom. The server writes the place to every rate-plan row of that
+ *  code, and the website reads the same order. */
+export async function reorderAdminRooms(token: string, ids: string[]) {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/rooms/order`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ ids }),
+  })
+  return res.json()
+}
+
 export async function createAdminRoomType(token: string, payload: RoomTypePayload) {
   const res = await fetch(`${API_BASE_URL}/api/v1/admin/rooms/types`, {
     method: 'POST',
@@ -1445,6 +1457,10 @@ export interface EmailBlock {
   on: boolean
   title?: string
   subtitle?: string
+  /** The header bar's picture. When set it is printed in place of `title`,
+   *  which becomes its alt text. A full web address: the email is read
+   *  somewhere else entirely and cannot resolve a path of ours. */
+  logo?: string
   text?: string
   heading?: string
   image?: string
