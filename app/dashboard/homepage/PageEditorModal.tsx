@@ -20,6 +20,7 @@ import {
   fetchAdminPages, fetchAdminPageById, updateLandingPage,
   getApiAssetUrl, createAdminContentPage,
 } from '../../../lib/api'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -1024,6 +1025,7 @@ export default function PageEditorModal({ slug, pageName, onClose }: {
   slug: string; pageName: string; onClose: () => void
 }) {
   const [pageId,       setPageId]       = useState<string | null>(null)
+  const askConfirm = useConfirm()
   // Where the page actually is. A page belonging to a hotel lives under that
   // hotel, so showing "/<slug>" here named an address that does not exist.
   const [path,         setPath]         = useState(slug)
@@ -1080,8 +1082,13 @@ export default function PageEditorModal({ slug, pageName, onClose }: {
     [arr[i], arr[j]] = [arr[j], arr[i]]; return arr
   })
 
-  const del = (i: number) => {
-    if (!confirm('Remove this section?')) return
+  const del = async (i: number) => {
+    const ok = await askConfirm({
+      title: 'Remove this section?',
+      lines: ['It goes off the page as soon as you save.'],
+      confirmLabel: 'Remove it',
+    })
+    if (!ok) return
     setSections(prev => prev.filter((_, idx) => idx !== i))
   }
 

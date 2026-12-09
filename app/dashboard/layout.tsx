@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import Sidebar from '../../components/Sidebar'
 import Header from '../../components/Header'
+import ConfirmProvider from '../../components/ConfirmProvider'
 import { getAdminMe } from '../../lib/api'
 
 const PATH_MODULE_KEYS: { prefix: string; moduleKey: string }[] = [
@@ -75,7 +76,11 @@ export default function DashboardLayout({
     })
   }, [router, pathname])
 
+  // Mounted here, outside everything else, so the "are you sure?" box is
+  // above whatever modal asked the question and is never clipped by the
+  // scrolling area.
   return (
+    <ConfirmProvider>
     <div className="h-screen flex overflow-hidden bg-gray-100">
       <Sidebar />
 
@@ -91,5 +96,6 @@ export default function DashboardLayout({
         </main>
       </div>
     </div>
+    </ConfirmProvider>
   )
 }

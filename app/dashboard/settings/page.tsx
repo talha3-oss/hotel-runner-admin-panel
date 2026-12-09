@@ -24,6 +24,7 @@ import { passwordProblem } from '../../../lib/passwordRule'
 import RateTigerLogs from '@/components/RateTigerLogs'
 import PaymentLogs from '@/components/PaymentLogs'
 import MediaPicker from '@/components/MediaPicker'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
 
@@ -762,6 +763,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 }
 
 export default function SettingsPage() {
+  const askConfirm = useConfirm()
   const [user, setUser] = useState<AdminUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -1392,7 +1394,13 @@ export default function SettingsPage() {
   const handleRetentionRun = async () => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
-    if (!confirm('Delete now every passport whose stay ended longer ago than the number of days above?\n\nThis cannot be undone.')) return
+    const ok = await askConfirm({
+      title: 'Delete the old passports now?',
+      lines: ['Every passport whose stay ended longer ago than the number of days above is deleted.'],
+      warning: 'This cannot be undone. The documents are gone for good.',
+      confirmLabel: 'Delete them',
+    })
+    if (!ok) return
     setRetentionRunning(true)
     try {
       const r = await runPassportPurge(token)

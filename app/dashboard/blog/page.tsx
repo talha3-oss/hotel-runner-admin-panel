@@ -18,6 +18,7 @@ import {
   updateAdminBlog,
 } from '../../../lib/api'
 import ImageField from '../../../components/ImageField'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -40,6 +41,7 @@ const EMPTY: FormState = {
 const CATEGORIES = ['Travel Tips', 'Hotel News', 'Dining & Cuisine', 'Wellness', 'Local Experiences', 'Offers & Deals', 'General']
 
 export default function BlogPage() {
+  const askConfirm = useConfirm()
   const [posts, setPosts] = useState<BlogPost[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -137,7 +139,12 @@ export default function BlogPage() {
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this blog post?')) return
+    const ok = await askConfirm({
+      title: 'Delete this blog post?',
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete post',
+    })
+    if (!ok) return
     const token = localStorage.getItem('adminToken')
     if (!token) return
     setDeletingId(id)

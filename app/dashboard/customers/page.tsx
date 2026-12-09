@@ -13,6 +13,7 @@ import {
   XCircleIcon,
 } from '@heroicons/react/24/outline'
 import { fetchAllUsers, updateAdminUser, deleteAdminUser, AdminUser } from '../../../lib/api'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 type EditForm = {
   firstName: string
@@ -23,6 +24,7 @@ type EditForm = {
 }
 
 export default function CustomersPage() {
+  const askConfirm = useConfirm()
   const [users, setUsers] = useState<AdminUser[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -67,7 +69,13 @@ export default function CustomersPage() {
   const handleDelete = async (user: AdminUser) => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
-    if (!window.confirm(`Delete account for ${user.email}? This cannot be undone.`)) return
+    const ok = await askConfirm({
+      title: 'Delete this account?',
+      lines: [user.email],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete account',
+    })
+    if (!ok) return
     try {
       const result = await deleteAdminUser(token, user.id)
       if (result.success) {

@@ -45,6 +45,7 @@ import {
   updateHotel,
 } from '../../../lib/api'
 import { SITE_URL } from '../../../lib/siteUrl'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 type NearbyPlace = { name: string; distance: string }
 
@@ -337,6 +338,7 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 }
 
 export default function HotelsPage() {
+  const askConfirm = useConfirm()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [hotels, setHotels] = useState<Hotel[]>([])
@@ -651,7 +653,13 @@ export default function HotelsPage() {
   const handleDeleteHotel = async (id: string) => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
-    if (!window.confirm('Delete this hotel?')) return
+    const ok = await askConfirm({
+      title: 'Delete this hotel?',
+      lines: ['Its rooms, rates and pages go with it.'],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete hotel',
+    })
+    if (!ok) return
     const result = await deleteHotel(token, id)
     if (!result.success) { setError(result.message || 'Failed to delete hotel.'); return }
     await loadData()

@@ -13,6 +13,7 @@ import {
 } from '../../../lib/api'
 import { getApiAssetUrl } from '../../../lib/api'
 import ImageField from '../../../components/ImageField'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 // The emails the site sends, as the admin arranges them.
 //
@@ -369,6 +370,7 @@ function OptOutTable({
 }
 
 export default function EmailDesigner() {
+  const askConfirm = useConfirm()
   const [emails, setEmails] = useState<EmailTemplate[]>([])
   const [blockKinds, setBlockKinds] = useState<EmailBlockKind[]>([])
   const [tokens, setTokens] = useState<{ name: string; about: string }[]>([])
@@ -412,7 +414,13 @@ export default function EmailDesigner() {
   useEffect(() => { loadOptOuts() }, [loadOptOuts])
 
   const putBack = async (row: EmailOptOut) => {
-    if (!confirm(`Start sending the timed emails to ${row.email} again?`)) return
+    const ok = await askConfirm({
+      title: 'Start sending the timed emails again?',
+      lines: [row.email, 'They asked to stop receiving them.'],
+      confirmLabel: 'Start again',
+      tone: 'primary',
+    })
+    if (!ok) return
     const token = localStorage.getItem('adminToken')
     if (!token) return
     await removeEmailOptOut(token, row.id)
@@ -510,7 +518,13 @@ export default function EmailDesigner() {
 
   const onReset = async () => {
     if (!current) return
-    if (!confirm('Put this email back to how it came? Anything you have written here is lost.')) return
+    const ok = await askConfirm({
+      title: 'Put this email back to how it came?',
+      lines: ['Everything you have written in it goes back to the wording it was delivered with.'],
+      warning: 'Anything you have written here is lost.',
+      confirmLabel: 'Reset the email',
+    })
+    if (!ok) return
     const token = localStorage.getItem('adminToken')
     if (!token) return
     setSaving(true)

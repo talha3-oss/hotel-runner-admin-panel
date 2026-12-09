@@ -29,6 +29,7 @@ import {
   updateLocation,
 } from '../../../lib/api'
 import ImageField from '../../../components/ImageField'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 type CountryForm = {
   id: string
@@ -75,6 +76,7 @@ const EMPTY_HOTEL: HotelForm = {
 const parseCsv = (value: string) => value.split(',').map((v) => v.trim()).filter(Boolean)
 
 export default function LocationsPage() {
+  const askConfirm = useConfirm()
   const [activeTab, setActiveTab] = useState<'countries' | 'hotels'>('countries')
   const [searchTerm, setSearchTerm] = useState('')
   const [countries, setCountries] = useState<CountryTree[]>([])
@@ -308,7 +310,13 @@ export default function LocationsPage() {
   const onDeleteCountry = async (id: string) => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
-    if (!window.confirm('Delete this country and all its locations?')) return
+    const ok = await askConfirm({
+      title: 'Delete this country?',
+      lines: ['Every location under it goes with it.'],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete country',
+    })
+    if (!ok) return
     const result = await deleteCountry(token, id)
     if (!result.success) setError(result.message || 'Failed to delete country.')
     await loadData()
@@ -317,7 +325,12 @@ export default function LocationsPage() {
   const onDeleteLocation = async (id: string) => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
-    if (!window.confirm('Delete this location?')) return
+    const ok = await askConfirm({
+      title: 'Delete this location?',
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete location',
+    })
+    if (!ok) return
     const result = await deleteLocation(token, id)
     if (!result.success) setError(result.message || 'Failed to delete location.')
     await loadData()
@@ -326,7 +339,13 @@ export default function LocationsPage() {
   const onDeleteHotel = async (id: string) => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
-    if (!window.confirm('Delete this hotel?')) return
+    const ok = await askConfirm({
+      title: 'Delete this hotel?',
+      lines: ['Its rooms, rates and pages go with it.'],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete hotel',
+    })
+    if (!ok) return
     const result = await deleteHotel(token, id)
     if (!result.success) setError(result.message || 'Failed to delete hotel.')
     await loadData()

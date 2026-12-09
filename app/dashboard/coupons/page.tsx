@@ -12,6 +12,7 @@ import {
   fetchHotels,
   updateAdminCoupon,
 } from '../../../lib/api'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 type FormState = CouponPayload & { id: string; maxUses: number | null }
 
@@ -29,6 +30,7 @@ const EMPTY_FORM: FormState = {
 }
 
 export default function CouponsPage() {
+  const askConfirm = useConfirm()
   const [coupons, setCoupons] = useState<Coupon[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -123,7 +125,13 @@ export default function CouponsPage() {
   }
 
   const handleDelete = async (id: string, code: string) => {
-    if (!confirm(`Delete coupon "${code}"? This cannot be undone.`)) return
+    const ok = await askConfirm({
+      title: 'Delete this coupon?',
+      lines: [code, 'Guests who try it from here on are told it is not a code.'],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete coupon',
+    })
+    if (!ok) return
     const token = localStorage.getItem('adminToken')
     if (!token) return
     setDeletingId(id)

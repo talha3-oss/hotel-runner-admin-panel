@@ -5,6 +5,7 @@ import { PlusIcon, PencilIcon, TrashIcon, PhotoIcon, ChevronUpIcon, ChevronDownI
 import { fetchHotels, updateHotel, fetchAdminRooms, fetchAdminRoomTypes, RoomTypeOption, Hotel, getApiAssetUrl } from '../../../lib/api'
 import { CURRENCY, formatMoneyExact } from '../../../lib/currency'
 import ImageField from '../../../components/ImageField'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -92,6 +93,7 @@ const toExtras = (raw: unknown): Extra[] => {
 }
 
 export default function ExtrasPage() {
+  const askConfirm = useConfirm()
   const [hotels, setHotels] = useState<Hotel[]>([])
   const [selectedHotelId, setSelectedHotelId] = useState('')
   const [extras, setExtras] = useState<Extra[]>([])
@@ -279,7 +281,12 @@ export default function ExtrasPage() {
   }
 
   const handleDelete = async (extra: Extra) => {
-    const confirmed = window.confirm(`Delete extra "${extra.name}"? This cannot be undone.`)
+    const confirmed = await askConfirm({
+      title: 'Delete this extra?',
+      lines: [extra.name, 'Guests stop being offered it at booking.'],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete extra',
+    })
     if (!confirmed) return
     await saveExtras(extras.filter((e) => e.id !== extra.id))
   }

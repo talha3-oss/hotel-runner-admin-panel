@@ -25,6 +25,7 @@ import {
   updateAdminFaq,
   saveFaqCta,
 } from '../../../lib/api'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 type FormState = FaqPayload & { id: string }
 
@@ -64,6 +65,7 @@ const DEFAULT_CTA: FaqCta = {
 const ctaInput = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500'
 
 export default function FaqsPage() {
+  const askConfirm = useConfirm()
   const [faqs, setFaqs] = useState<Faq[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -128,7 +130,13 @@ export default function FaqsPage() {
   const copyFromSite = async () => {
     const token = localStorage.getItem('adminToken')
     if (!token || !scope) return
-    if (!confirm(`Copy the site-wide questions onto ${currentHotel?.name || 'this hotel'}?\n\nYou can then edit or delete them without touching the site-wide list.`)) return
+    const ok = await askConfirm({
+      title: `Copy the site-wide questions onto ${currentHotel?.name || 'this hotel'}?`,
+      lines: ['You can then edit or delete them without touching the site-wide list.'],
+      confirmLabel: 'Copy them',
+      tone: 'primary',
+    })
+    if (!ok) return
     setScopeBusy(true)
     setError('')
     setSuccess('')
@@ -146,7 +154,13 @@ export default function FaqsPage() {
   const resetToSite = async () => {
     const token = localStorage.getItem('adminToken')
     if (!token || !scope) return
-    if (!confirm(`Delete ${currentHotel?.name || 'this hotel'}'s own questions?\n\nIts FAQ page will show the site-wide list again. This cannot be undone.`)) return
+    const ok = await askConfirm({
+      title: `Delete ${currentHotel?.name || 'this hotel'}'s own questions?`,
+      lines: ['Its FAQ page shows the site-wide list again.'],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete them',
+    })
+    if (!ok) return
     setScopeBusy(true)
     setError('')
     setSuccess('')
@@ -217,7 +231,13 @@ export default function FaqsPage() {
   }
 
   const handleDelete = async (id: string, question: string) => {
-    if (!confirm(`Delete this FAQ?\n\n"${question.slice(0, 80)}"`)) return
+    const ok = await askConfirm({
+      title: 'Delete this question?',
+      lines: [`\u201c${question.slice(0, 120)}\u201d`],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete question',
+    })
+    if (!ok) return
     const token = localStorage.getItem('adminToken')
     if (!token) return
     setDeletingId(id)
@@ -298,9 +318,18 @@ export default function FaqsPage() {
           <select
             id="faqScope"
             value={scope}
-            onChange={e => {
-              if (ctaDirty && !confirm('You have unsaved changes to the block below. Switch anyway?')) return
-              setScope(e.target.value); setError(''); setSuccess('')
+            onChange={async e => {
+              // Read before the await: after it, the event is spent.
+              const next = e.target.value
+              if (ctaDirty) {
+                const ok = await askConfirm({
+                  title: 'Switch without saving?',
+                  lines: ['The block below has changes that have not been saved. Switching loses them.'],
+                  confirmLabel: 'Switch anyway',
+                })
+                if (!ok) return
+              }
+              setScope(next); setError(''); setSuccess('')
             }}
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 sm:w-72"
           >

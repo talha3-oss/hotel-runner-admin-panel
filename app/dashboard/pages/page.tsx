@@ -28,6 +28,7 @@ import {
   fetchHotels,
   type Hotel,
 } from '../../../lib/api'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 
 interface PageRow {
@@ -248,6 +249,7 @@ function PageSettingsModal({
 // ─── Pages table ──────────────────────────────────────────────────────────────
 
 export default function PagesAdmin() {
+  const askConfirm = useConfirm()
   const [pages, setPages] = useState<PageRow[]>([])
   const [hotels, setHotels] = useState<Hotel[]>([])
   const [loading, setLoading] = useState(true)
@@ -290,7 +292,13 @@ export default function PagesAdmin() {
   const openSettings = (p: PageRow) => { setSettingsFor(p); setShowSettings(true) }
 
   const remove = async (p: PageRow) => {
-    if (!confirm(`Delete "${p.name}"? Everything on the page goes with it, and /${p.path || p.slug} stops working.`)) return
+    const ok = await askConfirm({
+      title: 'Delete this page?',
+      lines: [p.name, `Everything on it goes with it, and /${p.path || p.slug} stops working.`],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete page',
+    })
+    if (!ok) return
     const token = localStorage.getItem('adminToken')
     if (!token) return
     const result = await deleteLandingPage(token, p.id)

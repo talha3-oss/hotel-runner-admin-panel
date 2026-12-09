@@ -12,6 +12,7 @@ import {
   fetchTeamMembers,
   updateTeamMember,
 } from '../../../lib/api'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 type FormState = {
   id: string
@@ -36,6 +37,7 @@ const EMPTY: FormState = {
 const ALL_MODULE_KEYS = TEAM_MODULES.map((m) => m.key)
 
 export default function TeamPage() {
+  const askConfirm = useConfirm()
   const router = useRouter()
   const [members, setMembers] = useState<TeamMember[]>([])
   const [loading, setLoading] = useState(true)
@@ -150,7 +152,12 @@ export default function TeamPage() {
   }
 
   const handleDelete = async (id: string, email: string) => {
-    if (!confirm(`Delete this team member?\n\n${email}`)) return
+    const ok = await askConfirm({
+      title: 'Delete this team member?',
+      lines: [email, 'They lose their way into the panel at once.'],
+      confirmLabel: 'Delete member',
+    })
+    if (!ok) return
     const token = localStorage.getItem('adminToken')
     if (!token) return
     setDeletingId(id)

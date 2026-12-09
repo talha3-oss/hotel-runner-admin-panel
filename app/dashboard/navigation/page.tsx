@@ -7,6 +7,7 @@ import {
   Bars3Icon,
 } from '@heroicons/react/24/outline'
 import { fetchNavMenu, saveNavMenu, NavItem } from '../../../lib/api'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -24,6 +25,7 @@ const todraft = (item: NavItem): DraftItem => ({
 const toraft = todraft
 
 export default function NavigationPage() {
+  const askConfirm = useConfirm()
   const [items, setItems] = useState<DraftItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -53,7 +55,17 @@ export default function NavigationPage() {
     ])
   }
 
-  const removeItem = (tempId: string) => {
+  const removeItem = async (tempId: string) => {
+    const item = items.find((i) => i.tempId === tempId)
+    // A row still being filled in is nothing to lose, so it goes quietly.
+    if (item?.label || item?.href) {
+      const ok = await askConfirm({
+        title: 'Delete this menu link?',
+        lines: [item.label || item.href || ''],
+        confirmLabel: 'Delete link',
+      })
+      if (!ok) return
+    }
     setItems((prev) => prev.filter((i) => i.tempId !== tempId))
   }
 

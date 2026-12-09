@@ -12,6 +12,7 @@ import {
   PlanLine,
 } from '../../../lib/api'
 import { PLAN_ICONS, planLineIcon } from '../../../lib/planIcons'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 
 type FormData = {
@@ -101,6 +102,7 @@ function IncludesEditor({
 }
 
 export default function RatePlansPage() {
+  const askConfirm = useConfirm()
   const [plans, setPlans] = useState<RoomTypeOption[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -300,7 +302,12 @@ export default function RatePlansPage() {
     const token = localStorage.getItem('adminToken')
     if (!token) { setError('Admin token not found.'); return }
 
-    const confirmed = window.confirm(`Delete rate plan "${plan.name}"? This cannot be undone.`)
+    const confirmed = await askConfirm({
+      title: 'Delete this rate plan?',
+      lines: [plan.name, 'Rooms sold on it stop offering it.'],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete rate plan',
+    })
     if (!confirmed) return
 
     try {

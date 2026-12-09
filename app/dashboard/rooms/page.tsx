@@ -27,6 +27,7 @@ import {
   updateAdminRoom,
 } from '../../../lib/api'
 import { ImageListField } from '../../../components/ImageField'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 
 type GroupedRoom = {
@@ -133,6 +134,7 @@ const ROOM_CODE_PATTERN = /^[A-Za-z0-9]+$/
 type RatePlanMeta = { code: string; key: string; label: string }
 
 export default function RoomsPage() {
+  const askConfirm = useConfirm()
   const [rooms, setRooms] = useState<Room[]>([])
   const [hotels, setHotels] = useState<Hotel[]>([])
   const [allRatePlans, setAllRatePlans] = useState<RatePlanMeta[]>([])
@@ -379,9 +381,12 @@ export default function RoomsPage() {
     }
 
     const planCount = group.plans.length
-    const confirmed = window.confirm(
-      `Delete room ${group.roomNumber} and all its ${planCount} rate plan${planCount === 1 ? '' : 's'}?`
-    )
+    const confirmed = await askConfirm({
+      title: `Delete room ${group.roomNumber}?`,
+      lines: [`All ${planCount} of its rate plan${planCount === 1 ? '' : 's'} go with it.`],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete room',
+    })
     if (!confirmed) return
 
     try {

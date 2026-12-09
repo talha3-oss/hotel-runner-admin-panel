@@ -15,6 +15,7 @@ import {
   downloadSubscribersCsv,
   Subscriber,
 } from '../../../lib/api'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 const PER_PAGE = 50
 
@@ -25,6 +26,7 @@ function formatDate(iso: string) {
 }
 
 export default function MarketingPage() {
+  const askConfirm = useConfirm()
   const [rows, setRows] = useState<Subscriber[]>([])
   const [total, setTotal] = useState(0)
   const [pages, setPages] = useState(1)
@@ -96,7 +98,13 @@ export default function MarketingPage() {
   const remove = async (row: Subscriber) => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
-    if (!confirm(`Remove ${row.email} from the list? This cannot be undone.`)) return
+    const ok = await askConfirm({
+      title: 'Remove this address from the list?',
+      lines: [row.email],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Remove',
+    })
+    if (!ok) return
 
     setDeleting(row.id)
     try {

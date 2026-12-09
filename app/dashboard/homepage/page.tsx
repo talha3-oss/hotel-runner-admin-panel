@@ -17,6 +17,7 @@ import {
   MenuButtons, DEFAULT_MENU_BUTTONS, MenuText, DEFAULT_MENU_TEXT,
   fetchHotels, updateHotel, Hotel, galleryThumbUrl,
 } from '../../../lib/api'
+import { useConfirm } from '../../../components/ConfirmProvider'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -482,6 +483,7 @@ const textarea = inp + ' resize-none'
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function HomepagePage() {
+  const askConfirm = useConfirm()
   const [tab, setTab] = useState<'sections'|'nav'|'footer'>('sections')
 
   // Sections
@@ -849,7 +851,13 @@ export default function HomepagePage() {
   }
 
   const handleDeleteSection = async (id: string, name: string) => {
-    if (!confirm(`Delete section "${name}"?`)) return
+    const ok = await askConfirm({
+      title: 'Delete this section?',
+      lines: [name, 'It comes off the homepage straight away.'],
+      warning: 'This cannot be undone.',
+      confirmLabel: 'Delete section',
+    })
+    if (!ok) return
     const token = localStorage.getItem('adminToken')
     if (!token) return
     try {
@@ -969,9 +977,17 @@ export default function HomepagePage() {
                   className="inline-flex cursor-not-allowed items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-300"><ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" /> View</span>
               )}
               <button
-                onClick={() => {
+                onClick={async () => {
                   const under = countLinks(children)
-                  if (under && !confirm(`"${item.label}" has ${under} link${under === 1 ? '' : 's'} under it. Deleting it removes ${under === 1 ? 'that one' : 'those'} too.`)) return
+                  const ok = await askConfirm({
+                    title: 'Delete this menu link?',
+                    lines: under
+                      ? [item.label || 'This link',
+                         `It has ${under} link${under === 1 ? '' : 's'} under it, and ${under === 1 ? 'that one goes' : 'those go'} too.`]
+                      : [item.label || 'This link'],
+                    confirmLabel: 'Delete link',
+                  })
+                  if (!ok) return
                   removeNav(path)
                 }}
                 className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100"><TrashIcon className="h-3.5 w-3.5" /></button>
@@ -1148,9 +1164,18 @@ export default function HomepagePage() {
           <select
             id="menuScope"
             value={scope}
-            onChange={e => {
-              if ((navDirty || footerDirty) && !confirm('You have unsaved changes here. Switch anyway?')) return
-              setScope(e.target.value); setError(''); setSuccess('')
+            onChange={async e => {
+              // Read before the await: after it, the event is spent.
+              const next = e.target.value
+              if (navDirty || footerDirty) {
+                const ok = await askConfirm({
+                  title: 'Switch without saving?',
+                  lines: ['You have changes here that have not been saved. Switching loses them.'],
+                  confirmLabel: 'Switch anyway',
+                })
+                if (!ok) return
+              }
+              setScope(next); setError(''); setSuccess('')
             }}
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 sm:w-72"
           >
