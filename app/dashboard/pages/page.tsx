@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   PlusIcon,
   PencilIcon,
@@ -9,6 +9,9 @@ import {
   DocumentTextIcon,
   ArrowTopRightOnSquareIcon,
   Cog6ToothIcon,
+  MagnifyingGlassIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
 } from '@heroicons/react/24/outline'
 import dynamic from 'next/dynamic'
 
@@ -252,6 +255,13 @@ export default function PagesAdmin() {
   const [settingsFor, setSettingsFor] = useState<PageRow | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [editing, setEditing] = useState<PageRow | null>(null)
+  // Searching, narrowing by hotel and paging all happen here rather than on
+  // the server: the list is one request of every page, which is what the
+  // Settings dialog needs anyway to tell you an address is already taken.
+  const [search, setSearch] = useState('')
+  const [hotelFilter, setHotelFilter] = useState('all')
+  const [pageNo, setPageNo] = useState(1)
+  const PER_PAGE = 20
 
   const load = useCallback(async () => {
     const token = localStorage.getItem('adminToken')
@@ -288,6 +298,35 @@ export default function PagesAdmin() {
     else setError(result.message || 'Could not delete the page.')
   }
 
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return pages.filter((p) => {
+      // 'site' is the pages that belong to no hotel — the ones that open with
+      // the site-wide menu rather than a hotel's own.
+      const matchesHotel =
+        hotelFilter === 'all' ||
+        (hotelFilter === 'site' ? !p.hotelId : p.hotelId === hotelFilter)
+      if (!matchesHotel) return false
+      if (!q) return true
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.path || p.slug).toLowerCase().includes(q) ||
+        (p.hotel?.name || '').toLowerCase().includes(q)
+      )
+    })
+  }, [pages, search, hotelFilter])
+
+  // Typing or changing the hotel puts you back on the first page; otherwise a
+  // search that matches three pages while you are on page four looks empty.
+  useEffect(() => { setPageNo(1) }, [search, hotelFilter])
+
+  // Clamped rather than stored, so deleting the last page of a list moves you
+  // onto the one before it instead of showing nothing.
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
+  const currentPage = Math.min(pageNo, totalPages)
+  const firstOnPage = (currentPage - 1) * PER_PAGE
+  const visible = filtered.slice(firstOnPage, firstOnPage + PER_PAGE)
+
   // A page keeps its own slug, so it is only a clash when another row has it.
   const takenSlugs = pages
     .filter((p) => p.id !== settingsFor?.id)
@@ -307,7 +346,7 @@ export default function PagesAdmin() {
         </div>
         <button
           onClick={openNew}
-          className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
+          className="inline-flex h-10 shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-md bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700 sm:self-center"
         >
           <PlusIcon className="h-4 w-4" /> New Page
         </button>
@@ -317,14 +356,51 @@ export default function PagesAdmin() {
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
       )}
 
+      <div className="rounded-xl border border-gray-200 bg-white p-4">
+        <div className="flex flex-col gap-4 sm:flex-row">
+          <div className="relative flex-1">
+            <MagnifyingGlassIcon className="absolute left-3 top-2.5 h-5 w-5 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search by name or address…"
+              className="w-full rounded-md border border-gray-300 py-2 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <select
+            className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+            value={hotelFilter}
+            onChange={(e) => setHotelFilter(e.target.value)}
+          >
+            <option value="all">All hotels</option>
+            <option value="site">The whole site — not one hotel</option>
+            {hotels.map((h) => (
+              <option key={h.id} value={h.id}>{h.name}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         {loading ? (
           <div className="py-16 text-center text-sm text-gray-400">Loading pages…</div>
-        ) : pages.length === 0 ? (
+        ) : filtered.length === 0 ? (
           <div className="py-16 text-center">
             <DocumentTextIcon className="mx-auto h-10 w-10 text-gray-300" />
-            <p className="mt-3 text-sm font-medium text-gray-700">No pages yet</p>
-            <p className="mt-1 text-sm text-gray-400">Create one and it is live at its own address straight away.</p>
+            {pages.length === 0 ? (
+              <>
+                <p className="mt-3 text-sm font-medium text-gray-700">No pages yet</p>
+                <p className="mt-1 text-sm text-gray-400">Create one and it is live at its own address straight away.</p>
+              </>
+            ) : (
+              <>
+                <p className="mt-3 text-sm font-medium text-gray-700">Nothing matches</p>
+                <p className="mt-1 text-sm text-gray-400">
+                  No page here answers to that. Clear the search or choose a different hotel.
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <table className="min-w-full divide-y divide-gray-200">
@@ -338,7 +414,7 @@ export default function PagesAdmin() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {pages.map((p) => (
+              {visible.map((p) => (
                 <tr key={p.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3 text-sm font-medium text-gray-900">{p.name}</td>
                   <td className="px-4 py-3 font-mono text-sm text-gray-500">
@@ -399,6 +475,36 @@ export default function PagesAdmin() {
               ))}
             </tbody>
           </table>
+        )}
+
+        {filtered.length > 0 && (
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-gray-100 px-4 py-3 sm:flex-row">
+            <p className="text-sm text-gray-500">
+              Showing {firstOnPage + 1}–{firstOnPage + visible.length} of {filtered.length}
+              {filtered.length === 1 ? ' page' : ' pages'}
+            </p>
+            {totalPages > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPageNo(currentPage - 1)}
+                  disabled={currentPage === 1}
+                  className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronLeftIcon className="h-4 w-4" /> Previous
+                </button>
+                <span className="px-1 text-sm text-gray-500">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  onClick={() => setPageNo(currentPage + 1)}
+                  disabled={currentPage === totalPages}
+                  className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next <ChevronRightIcon className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </div>
 
