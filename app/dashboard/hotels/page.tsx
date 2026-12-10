@@ -1192,15 +1192,19 @@ export default function HotelsPage() {
                     >
                       <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${hotelForm.onlyRoomsThatFit ? 'translate-x-6' : 'translate-x-1'}`} />
                     </div>
-                    <span className="text-sm font-medium text-gray-700">Only offer rooms the party fits in</span>
+                    <span className="text-sm font-medium text-gray-700">Hide rooms that are too small</span>
                   </label>
-                  {/* Said as what a guest will see, with the number it is
-                      measured against named where they can go and change it:
-                      Sleeps is written per room type under Rooms, not here. */}
+                  {/* One example, in the words of what the guest does and
+                      what they then see. The rule was written out in full
+                      here before and nobody could tell from it what the
+                      switch would actually do. */}
                   <p className="text-xs text-gray-400 mt-1 ml-14">
                     {hotelForm.onlyRoomsThatFit
-                      ? 'On. A room is offered only when its Sleeps number — set per room under Rooms — covers the party. Each adult and each child of 6 and over takes a place; a child under 6 shares a bed and takes none. Rooms are counted one at a time, so a second room with a smaller party still sees the whole list. If no room here is big enough, every room is shown rather than none.'
-                      : 'Off. Every room is offered whatever the party is, and the guest decides.'}
+                      ? 'On. A guest asking for 4 people in one room sees only the rooms that sleep 4 or more. Children under 6 are not counted — they share a bed.'
+                      : 'Off. Every room is shown, even one that is too small for the guests.'}
+                  </p>
+                  <p className="text-xs text-gray-400 mt-1 ml-14">
+                    Each room&apos;s size is its <strong>Sleeps</strong> number, set per room under Rooms.
                   </p>
                 </div>
 
