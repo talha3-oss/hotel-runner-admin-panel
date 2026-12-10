@@ -131,6 +131,7 @@ type HotelForm = {
   maxPersonsPerRoom: string
   olderChildTakesAdultPlace: boolean
   olderChildNeedsAdultPlace: boolean
+  onlyRoomsThatFit: boolean
   limitRoomsPerBooking: boolean
   maxRoomsPerBooking: string
   bulkBookingMessage: string
@@ -210,6 +211,7 @@ const EMPTY_HOTEL: HotelForm = {
   maxPersonsPerRoom: '3',
   olderChildTakesAdultPlace: true,
   olderChildNeedsAdultPlace: false,
+  onlyRoomsThatFit: false,
   limitRoomsPerBooking: false,
   maxRoomsPerBooking: '5',
   bulkBookingMessage: '',
@@ -482,6 +484,7 @@ export default function HotelsPage() {
       maxPersonsPerRoom: String(hotel.maxPersonsPerRoom ?? 3),
       olderChildTakesAdultPlace: hotel.olderChildTakesAdultPlace !== false,
       olderChildNeedsAdultPlace: hotel.olderChildNeedsAdultPlace === true,
+      onlyRoomsThatFit: hotel.onlyRoomsThatFit === true,
       // Null is the switch off. The number box keeps 5 behind it so turning
       // the switch on offers something sensible rather than an empty field.
       limitRoomsPerBooking: Number(hotel.maxRoomsPerBooking) >= 1,
@@ -629,6 +632,7 @@ export default function HotelsPage() {
         maxPersonsPerRoom: Number(hotelForm.maxPersonsPerRoom) || 3,
         olderChildTakesAdultPlace: hotelForm.olderChildTakesAdultPlace,
         olderChildNeedsAdultPlace: hotelForm.olderChildNeedsAdultPlace,
+        onlyRoomsThatFit: hotelForm.onlyRoomsThatFit,
         // null, not 0 or "": the backend reads null as "no ceiling", and the
         // number typed while the switch was off must not quietly take effect.
         maxRoomsPerBooking: hotelForm.limitRoomsPerBooking
@@ -1175,6 +1179,30 @@ export default function HotelsPage() {
                     </div>
                   </>
                 )}
+
+                {/* ── Which rooms a guest is offered ──
+                    Outside the children block on purpose: this is about the
+                    size of a room, not about children, and it holds whether
+                    the property takes children or not. */}
+                <div className="col-span-2 pt-2">
+                  <label className="flex items-center gap-3 cursor-pointer select-none">
+                    <div
+                      onClick={() => setHotelForm((prev) => ({ ...prev, onlyRoomsThatFit: !prev.onlyRoomsThatFit }))}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${hotelForm.onlyRoomsThatFit ? 'bg-primary-600' : 'bg-gray-300'}`}
+                    >
+                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${hotelForm.onlyRoomsThatFit ? 'translate-x-6' : 'translate-x-1'}`} />
+                    </div>
+                    <span className="text-sm font-medium text-gray-700">Only offer rooms the party fits in</span>
+                  </label>
+                  {/* Said as what a guest will see, with the number it is
+                      measured against named where they can go and change it:
+                      Sleeps is written per room type under Rooms, not here. */}
+                  <p className="text-xs text-gray-400 mt-1 ml-14">
+                    {hotelForm.onlyRoomsThatFit
+                      ? 'On. A room is offered only when its Sleeps number — set per room under Rooms — covers the party. Each adult and each child of 6 and over takes a place; a child under 6 shares a bed and takes none. Rooms are counted one at a time, so a second room with a smaller party still sees the whole list. If no room here is big enough, every room is shown rather than none.'
+                      : 'Off. Every room is offered whatever the party is, and the guest decides.'}
+                  </p>
+                </div>
 
                 {/* ── How many rooms at once ──
                     Outside the children block on purpose: a ceiling on rooms
