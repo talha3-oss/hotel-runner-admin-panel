@@ -733,6 +733,47 @@ export async function saveBookingPolicy(token: string, policy: BookingPolicy): P
   return res.json()
 }
 
+// ── What a guest's own booking page offers ────────────────────────────────
+//
+// Two modules that are not finished: checking in and out online, and sending
+// a passport ahead of arrival. Switched off, each one comes off the guest's
+// page, the emails that point at it stop, and the endpoint behind it refuses
+// -- all three from the one flag, so there is no way to be half off.
+
+export interface GuestFeatures {
+  onlineCheckIn: boolean
+  passportUpload: boolean
+}
+
+export interface GuestFeaturesResult {
+  success: boolean
+  features?: GuestFeatures
+  defaults?: GuestFeatures
+  message?: string
+}
+
+export const DEFAULT_GUEST_FEATURES: GuestFeatures = {
+  onlineCheckIn: false,
+  passportUpload: false,
+}
+
+export async function fetchGuestFeatures(token: string): Promise<GuestFeaturesResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/guest-features`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json()
+}
+
+export async function saveGuestFeatures(token: string, features: GuestFeatures): Promise<GuestFeaturesResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/guest-features`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ features }),
+  })
+  return res.json()
+}
+
 // ── What a cancellation costs ─────────────────────────────────────────────
 //
 // A different thing from the booking policy above, which is only about how

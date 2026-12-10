@@ -7,13 +7,14 @@ import {
   UserIcon, ShieldCheckIcon, CheckCircleIcon, EnvelopeIcon, EyeIcon, EyeSlashIcon, KeyIcon,
   PaperAirplaneIcon, GlobeAltIcon, PhotoIcon, TrashIcon, ArrowUpTrayIcon, VideoCameraIcon,
   DocumentTextIcon, CalendarDaysIcon, ScaleIcon, IdentificationIcon, CreditCardIcon,
-  BanknotesIcon,
+  BanknotesIcon, DevicePhoneMobileIcon,
 } from '@heroicons/react/24/outline'
 import {
   getAdminMe, updateAdminMe,
   fetchSiteSettings, saveSiteSettings, uploadHomepageSectionImage, getApiAssetUrl,
   fetchUploadLimits, saveUploadLimits, clearUploadLimitsCache, DEFAULT_UPLOAD_LIMITS, UploadLimits, UploadRange,
   fetchBookingPolicy, saveBookingPolicy, DEFAULT_BOOKING_POLICY, BookingPolicy,
+  fetchGuestFeatures, saveGuestFeatures, DEFAULT_GUEST_FEATURES, GuestFeatures,
   fetchCancellationPolicy, saveCancellationPolicy, DEFAULT_CANCELLATION_POLICY, CancellationPolicy,
   fetchPassportRetention, savePassportRetention, runPassportPurge,
   DEFAULT_PASSPORT_RETENTION, PassportRetention,
@@ -860,7 +861,7 @@ export default function SettingsPage() {
   const [user, setUser] = useState<AdminUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const [activeTab, setActiveTab] = useState<'profile' | 'site' | 'uploads' | 'security' | 'email' | 'emails' | 'booking-policy' | 'cancellation' | 'passports' | 'rate-compare' | 'auth-pages' | 'partner-api' | 'payments' | 'payment-logs' | 'ratetiger' | 'ratetiger-logs'>('profile')
+  const [activeTab, setActiveTab] = useState<'profile' | 'site' | 'uploads' | 'security' | 'email' | 'emails' | 'booking-policy' | 'guest-features' | 'cancellation' | 'passports' | 'rate-compare' | 'auth-pages' | 'partner-api' | 'payments' | 'payment-logs' | 'ratetiger' | 'ratetiger-logs'>('profile')
 
   // The header's menu links here with ?tab=..., so Profile and Settings land
   // where they say they will instead of always opening on Profile.
@@ -1346,6 +1347,55 @@ export default function SettingsPage() {
       .catch(() => {})
   }, [activeTab, policyLoaded])
 
+  // The two modules on a guest's booking page that are not finished yet.
+  // Both default to off here as well as on the server, so a panel that
+  // cannot reach the endpoint shows them off rather than inviting somebody
+  // to switch off something that is already off.
+  const [guestFeatures, setGuestFeatures] = useState<GuestFeatures>(DEFAULT_GUEST_FEATURES)
+  const [featuresDirty, setFeaturesDirty] = useState(false)
+  const [featuresSaving, setFeaturesSaving] = useState(false)
+  const [featuresLoaded, setFeaturesLoaded] = useState(false)
+  const [featuresMsg, setFeaturesMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  useEffect(() => {
+    if (activeTab !== 'guest-features' || featuresLoaded) return
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    fetchGuestFeatures(token)
+      .then(r => {
+        if (r.success && r.features) setGuestFeatures(r.features)
+        setFeaturesLoaded(true)
+        setFeaturesDirty(false)
+      })
+      .catch(() => {})
+  }, [activeTab, featuresLoaded])
+
+  const editFeatures = (patch: Partial<GuestFeatures>) => {
+    setGuestFeatures(prev => ({ ...prev, ...patch }))
+    setFeaturesDirty(true)
+  }
+
+  const handleFeaturesSave = async (e: FormEvent) => {
+    e.preventDefault()
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    setFeaturesSaving(true)
+    try {
+      const r = await saveGuestFeatures(token, guestFeatures)
+      if (r.success) {
+        if (r.features) setGuestFeatures(r.features)
+        setFeaturesDirty(false)
+        setFeaturesMsg({ ok: true, text: 'Saved. Guests see this on their booking page straight away.' })
+      } else {
+        setFeaturesMsg({ ok: false, text: r.message || 'Could not save these settings.' })
+      }
+    } catch {
+      setFeaturesMsg({ ok: false, text: 'Could not reach the server.' })
+    } finally {
+      setFeaturesSaving(false)
+    }
+  }
+
   // What a cancellation costs, and what a no-show costs. The hotel's own
   // written terms (confirmed 2026-11-26) are the defaults, so a panel
   // nobody has opened still charges what the hotel says it charges.
@@ -1586,6 +1636,10 @@ export default function SettingsPage() {
     // than a corner of Site Settings: it is the one place three different
     // rules are set, and it changes what the guest's page offers.
     { id: 'booking-policy' as const, name: 'Booking Policy', icon: CalendarDaysIcon },
+    // The two half-finished modules on a guest's own booking page.
+    // Beside Booking Policy for the same reason that one is here: both
+    // decide what the guest's page offers, not what anything costs.
+    { id: 'guest-features' as const, name: 'Guest Page', icon: DevicePhoneMobileIcon },
     // What a cancellation costs, and what a no-show costs. Beside Booking
     // Policy because they read as one subject, and apart from it because
     // they are not: that one decides what a guest may ask for, this one
@@ -2105,6 +2159,77 @@ export default function SettingsPage() {
 
           {/* Booking Policy tab — how late a guest may ask the desk for
               something about a booking they already have. */}
+          {activeTab === 'guest-features' && (
+            <form onSubmit={handleFeaturesSave} className="space-y-6">
+              <div>
+                <h2 className="text-base font-semibold text-gray-800">Guest Page</h2>
+                <p className="mt-0.5 text-sm text-gray-500">
+                  Two things a guest can do from their own booking page. Switch one off while it is
+                  being finished and it comes off their page completely &mdash; the emails that point at
+                  it stop going out, and the page behind it stops accepting anything. Nothing already
+                  sent or already done is deleted; it is simply not offered.
+                </p>
+              </div>
+
+              {featuresMsg && (
+                <div className={`rounded-lg border px-4 py-3 text-sm ${featuresMsg.ok
+                  ? 'border-green-200 bg-green-50 text-green-700'
+                  : 'border-red-200 bg-red-50 text-red-700'}`}>
+                  {featuresMsg.text}
+                </div>
+              )}
+
+              <div className="space-y-4">
+                {([
+                  [
+                    'onlineCheckIn',
+                    'Online check-in and check-out',
+                    'The "What\u2019s Next?" card on the guest\u2019s booking page, with its Check in online and Check out buttons.',
+                    'Off: the card is not shown at all, and the two emails that go with it \u2014 "check in online" the day before arrival, "check out online" on the morning they leave \u2014 are not sent.',
+                  ],
+                  [
+                    'passportUpload',
+                    'Passport / ID before arrival',
+                    'The Passport / ID card, where a guest sends a document for each adult travelling ahead of their stay.',
+                    'Off: the card is not shown, the email asking for the documents is not sent, and nothing new can be uploaded. Documents already sent stay where they are and are still readable from the booking.',
+                  ],
+                ] as const).map(([key, label, what, note]) => (
+                  <div key={key} className="rounded-xl border border-gray-200 p-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-sm font-medium text-gray-700">{label}</p>
+                        <p className="mt-0.5 text-xs text-gray-400">{what}</p>
+                      </div>
+                      <label className="flex shrink-0 items-center gap-2 text-sm text-gray-600">
+                        <input
+                          type="checkbox"
+                          checked={guestFeatures[key]}
+                          onChange={(e) => editFeatures({ [key]: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                        />
+                        Offer this
+                      </label>
+                    </div>
+                    {!guestFeatures[key] && (
+                      <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">{note}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={!featuresDirty || featuresSaving}
+                  className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {featuresSaving ? 'Saving\u2026' : 'Save'}
+                </button>
+                {featuresDirty && <span className="text-xs text-gray-400">Unsaved changes</span>}
+              </div>
+            </form>
+          )}
+
           {activeTab === 'booking-policy' && (
             <form onSubmit={handlePolicySave} className="space-y-6">
               <div>
