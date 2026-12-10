@@ -130,6 +130,7 @@ type HotelForm = {
   maxOlderChildrenPerRoom: string
   maxPersonsPerRoom: string
   olderChildTakesAdultPlace: boolean
+  olderChildNeedsAdultPlace: boolean
   limitRoomsPerBooking: boolean
   maxRoomsPerBooking: string
   bulkBookingMessage: string
@@ -208,6 +209,7 @@ const EMPTY_HOTEL: HotelForm = {
   maxOlderChildrenPerRoom: '2',
   maxPersonsPerRoom: '3',
   olderChildTakesAdultPlace: true,
+  olderChildNeedsAdultPlace: false,
   limitRoomsPerBooking: false,
   maxRoomsPerBooking: '5',
   bulkBookingMessage: '',
@@ -274,20 +276,25 @@ const parseExperiences = (raw: unknown): Experience[] => {
  *  as they stand and lists what a guest may book, so the person changing them
  *  can see the answer instead of deriving it. */
 function RoomOccupancyPreview({
-  maxAdults, maxUnderSix, maxOlder, maxPersons, freePlace, adultMinAge,
+  maxAdults, maxUnderSix, maxOlder, maxPersons, freePlace, needsPlace, adultMinAge,
 }: {
   maxAdults: number
   maxUnderSix: number
   maxOlder: number
   maxPersons: number
   freePlace: boolean
+  needsPlace: boolean
   adultMinAge: number
 }) {
   const rows: { people: string; charged: number }[] = []
   // At least one adult in a room, or nobody is staying in it.
   for (let adults = 1; adults <= maxAdults; adults += 1) {
     for (let under6 = 0; under6 <= maxUnderSix; under6 += 1) {
-      for (let older = 0; older <= maxOlder; older += 1) {
+      // Where an older child needs a place no adult is using, the room runs
+      // out of them before it runs out of the count above: four adults in a
+      // room that holds four leave nowhere for a child of 6-12 to sleep.
+      const olderHere = needsPlace ? Math.min(maxOlder, Math.max(0, maxAdults - adults)) : maxOlder
+      for (let older = 0; older <= olderHere; older += 1) {
         if (adults + under6 + older > maxPersons) continue
         const parts = [`${adults} adult${adults === 1 ? '' : 's'}`]
         if (under6) parts.push(`${under6} under 6`)
@@ -474,6 +481,7 @@ export default function HotelsPage() {
       maxOlderChildrenPerRoom: String(hotel.maxOlderChildrenPerRoom ?? 2),
       maxPersonsPerRoom: String(hotel.maxPersonsPerRoom ?? 3),
       olderChildTakesAdultPlace: hotel.olderChildTakesAdultPlace !== false,
+      olderChildNeedsAdultPlace: hotel.olderChildNeedsAdultPlace === true,
       // Null is the switch off. The number box keeps 5 behind it so turning
       // the switch on offers something sensible rather than an empty field.
       limitRoomsPerBooking: Number(hotel.maxRoomsPerBooking) >= 1,
@@ -620,6 +628,7 @@ export default function HotelsPage() {
         maxOlderChildrenPerRoom: Math.max(0, Number(hotelForm.maxOlderChildrenPerRoom) || 0),
         maxPersonsPerRoom: Number(hotelForm.maxPersonsPerRoom) || 3,
         olderChildTakesAdultPlace: hotelForm.olderChildTakesAdultPlace,
+        olderChildNeedsAdultPlace: hotelForm.olderChildNeedsAdultPlace,
         // null, not 0 or "": the backend reads null as "no ceiling", and the
         // number typed while the switch was off must not quietly take effect.
         maxRoomsPerBooking: hotelForm.limitRoomsPerBooking
@@ -1096,7 +1105,31 @@ export default function HotelsPage() {
                             A guest wanting a second one books a second room.
                           </p>
                         </div>
-                        <div />
+                        {/* Beside the count it qualifies, because the two
+                            are one decision: how many older children a room
+                            takes, and whether it takes them at all once the
+                            adults have filled it. Petra Panorama's large room
+                            sleeps four adults and has no bed for a fifth
+                            person of 6-12; a child under 6 shares with a
+                            parent, so that count is left alone. */}
+                        <div>
+                          <label className="flex items-center gap-3 cursor-pointer select-none">
+                            <div
+                              onClick={() => setHotelForm((prev) => ({ ...prev, olderChildNeedsAdultPlace: !prev.olderChildNeedsAdultPlace }))}
+                              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${hotelForm.olderChildNeedsAdultPlace ? 'bg-primary-600' : 'bg-gray-300'}`}
+                            >
+                              <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${hotelForm.olderChildNeedsAdultPlace ? 'translate-x-6' : 'translate-x-1'}`} />
+                            </div>
+                            <span className="text-sm font-medium text-gray-700">
+                              A child of 6+ needs a free adult place
+                            </span>
+                          </label>
+                          <p className="text-xs text-gray-400 mt-1 ml-14">
+                            {hotelForm.olderChildNeedsAdultPlace
+                              ? `On. A room with ${Math.max(1, Number(hotelForm.maxAdultsPerRoom) || 2)} adults is not offered a child of 6+ at all. Each adult fewer makes room for one. Children under 6 are not affected.`
+                              : 'Off. A child of 6+ may be added however many adults are in the room.'}
+                          </p>
+                        </div>
                         <div className="col-span-2">
                           <label className="flex items-center gap-3 cursor-pointer select-none">
                             <div
@@ -1136,6 +1169,7 @@ export default function HotelsPage() {
                         maxOlder={hotelForm.allowOlderChildren ? Math.max(0, Number(hotelForm.maxOlderChildrenPerRoom) || 0) : 0}
                         maxPersons={Math.max(1, Number(hotelForm.maxPersonsPerRoom) || 3)}
                         freePlace={hotelForm.olderChildTakesAdultPlace}
+                        needsPlace={hotelForm.olderChildNeedsAdultPlace}
                         adultMinAge={Math.max(1, Number(hotelForm.adultMinAge) || 13)}
                       />
                     </div>

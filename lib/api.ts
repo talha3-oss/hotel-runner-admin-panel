@@ -354,6 +354,7 @@ export interface Hotel {
    *  and still hold only 3 people between them. */
   maxPersonsPerRoom?: number
   olderChildTakesAdultPlace?: boolean
+  olderChildNeedsAdultPlace?: boolean
   /** How many rooms one guest may book online in a single go. Null or absent
    *  means no ceiling of ours -- only what the property has free. */
   maxRoomsPerBooking?: number | null
