@@ -1430,22 +1430,6 @@ export default function HotelsPage() {
                   <textarea rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none" placeholder="Full description of the hotel..." value={hotelForm.description} onChange={field('description')} />
                 </div>
 
-                {/* ── Search engines ──
-                    Straight after the two descriptions, because the meta
-                    description is the third one and the person writing them
-                    is already in that frame of mind. */}
-                <SectionHeading>Search Engines &amp; Sharing</SectionHeading>
-
-                <div className="col-span-2">
-                  <SeoFields
-                    value={hotelForm.seo}
-                    onChange={(patch) => setHotelForm((prev) => ({ ...prev, seo: { ...prev.seo, ...patch } }))}
-                    url={`${SITE_URL}/hotels/${slugPreview(hotelForm.slug) || slugPreview(hotelForm.name) || 'hotel'}`}
-                    fallbackTitle={hotelForm.name || 'Hotel'}
-                    fallbackDescription={hotelForm.shortDescription || hotelForm.description}
-                  />
-                </div>
-
                 {/* ── Amenities ── */}
                 <SectionHeading>Amenities</SectionHeading>
 
@@ -1731,6 +1715,23 @@ export default function HotelsPage() {
                     hint="Image shown in the Accessibility section at the bottom of the hotel page"
                     value={hotelForm.accessibilityImage}
                     onChange={(url) => setHotelForm((prev) => ({ ...prev, accessibilityImage: url }))}
+                  />
+                </div>
+
+                {/* ── Search engines ──
+                    Last, and last on every screen that has it: a section
+                    somebody has to go and find is a section nobody fills in.
+                    The bottom of the form is a place that can be remembered.
+                    (Rooms, Pages and Blog put it in the same place.) */}
+                <SectionHeading>Search Engines &amp; Sharing</SectionHeading>
+
+                <div className="col-span-2">
+                  <SeoFields
+                    value={hotelForm.seo}
+                    onChange={(patch) => setHotelForm((prev) => ({ ...prev, seo: { ...prev.seo, ...patch } }))}
+                    url={`${SITE_URL}/hotels/${slugPreview(hotelForm.slug) || slugPreview(hotelForm.name) || 'hotel'}`}
+                    fallbackTitle={hotelForm.name || 'Hotel'}
+                    fallbackDescription={hotelForm.shortDescription || hotelForm.description}
                   />
                 </div>
 
