@@ -133,6 +133,13 @@ export interface Room {
   adultMinAge?: number
   // Physical rooms of this room code the property has. Null until someone sets it.
   totalRooms?: number | null
+  // What a search engine and a shared link show for this room's page. The
+  // page belongs to the room code rather than to one rate plan, so these are
+  // the same on every row that shares a code -- the server keeps them so.
+  metaTitle?: string
+  metaDescription?: string
+  shareImage?: string
+  noIndex?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -356,6 +363,11 @@ export interface Hotel {
   olderChildTakesAdultPlace?: boolean
   olderChildNeedsAdultPlace?: boolean
   onlyRoomsThatFit?: boolean
+  // What a search engine and a shared link show for this hotel's page.
+  metaTitle?: string
+  metaDescription?: string
+  shareImage?: string
+  noIndex?: boolean
   /** How many rooms one guest may book online in a single go. Null or absent
    *  means no ceiling of ours -- only what the property has free. */
   maxRoomsPerBooking?: number | null
@@ -1899,7 +1911,18 @@ export async function updateLandingPage(
   id: string,
   // hotelId moves the page under a hotel, or back to the top level with null.
   // Left out entirely, it stays where it is.
-  payload: { name?: string; slug?: string; status?: string; sections?: unknown; hotelId?: string | null }
+  payload: {
+    name?: string
+    slug?: string
+    status?: string
+    sections?: unknown
+    hotelId?: string | null
+    // What a search engine and a shared link show for this page.
+    metaTitle?: string
+    metaDescription?: string
+    shareImage?: string
+    noIndex?: boolean
+  }
 ) {
   const res = await fetch(`${API_BASE_URL}/api/v1/pages/admin/pages/${id}`, {
     method: 'PUT',
@@ -2289,6 +2312,11 @@ export interface BlogPost {
   author: string
   isPublished: boolean
   sortOrder: number
+  // What a search engine and a shared link show for this post.
+  metaTitle?: string
+  metaDescription?: string
+  shareImage?: string
+  noIndex?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -2303,6 +2331,11 @@ export type BlogPayload = {
   author?: string
   isPublished?: boolean
   sortOrder?: number
+  // What a search engine and a shared link show for this post.
+  metaTitle?: string
+  metaDescription?: string
+  shareImage?: string
+  noIndex?: boolean
 }
 
 export async function fetchAdminBlogs(token: string) {

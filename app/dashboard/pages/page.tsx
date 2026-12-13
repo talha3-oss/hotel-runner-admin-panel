@@ -29,6 +29,7 @@ import {
   type Hotel,
 } from '../../../lib/api'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import SeoFields, { PageSeo, EMPTY_SEO, seoFrom } from '../../../components/SeoFields'
 
 
 interface PageRow {
@@ -44,6 +45,11 @@ interface PageRow {
   hotelId?: string | null
   hotel?: { id: string; name: string; slug?: string | null } | null
   path?: string
+  // What a search engine and a shared link show for this page.
+  metaTitle?: string
+  metaDescription?: string
+  shareImage?: string
+  noIndex?: boolean
 }
 
 /** The backend cleans the slug the same way on save; doing it here as well
@@ -108,6 +114,7 @@ function PageSettingsModal({
   // A new page takes its URL from the name until the URL is typed in directly,
   // at which point the two stop being tied together.
   const [slugTouched, setSlugTouched] = useState(!isNew)
+  const [seo, setSeo] = useState<PageSeo>(page ? seoFrom(page) : EMPTY_SEO)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -139,6 +146,7 @@ function PageSettingsModal({
             slug: effectiveSlug,
             status,
             hotelId: hotelId || null,
+            ...seo,
           })
       if (result.success) onSaved()
       else setError(result.message || 'Could not save the page.')
@@ -223,6 +231,20 @@ function PageSettingsModal({
                 <option value="ACTIVE">Published — anyone can open it</option>
                 <option value="INACTIVE">Hidden — the address returns Not Found</option>
               </select>
+            </div>
+          )}
+
+          {/* A page that does not exist yet has no address to preview and
+              nothing to describe, so this appears once it has been created
+              -- the dialog is reopened from Page Settings. */}
+          {!isNew && (
+            <div className="border-t border-gray-200 pt-4">
+              <SeoFields
+                value={seo}
+                onChange={(patch) => setSeo((prev) => ({ ...prev, ...patch }))}
+                url={`${SITE_URL}/${fullPath}`}
+                fallbackTitle={name || 'Page'}
+              />
             </div>
           )}
 

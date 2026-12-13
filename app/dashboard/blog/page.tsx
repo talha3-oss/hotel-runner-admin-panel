@@ -19,6 +19,8 @@ import {
 } from '../../../lib/api'
 import ImageField from '../../../components/ImageField'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import SeoFields, { PageSeo, EMPTY_SEO, seoFrom } from '../../../components/SeoFields'
+import { SITE_URL } from '../../../lib/siteUrl'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -36,7 +38,18 @@ const EMPTY: FormState = {
   author: 'Luxotel Team',
   isPublished: true,
   sortOrder: 0,
+  ...EMPTY_SEO,
 }
+
+
+// The address a post ends up at. The server makes the real one from the title
+// the same way; this is only for the preview line.
+const blogSlug = (title: string): string =>
+  String(title || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'post'
 
 const CATEGORIES = ['Travel Tips', 'Hotel News', 'Dining & Cuisine', 'Wellness', 'Local Experiences', 'Offers & Deals', 'General']
 
@@ -89,6 +102,7 @@ export default function BlogPage() {
       author: post.author,
       isPublished: post.isPublished,
       sortOrder: post.sortOrder,
+      ...seoFrom(post),
     }
     setEditing(f)
     setForm(f)
@@ -118,6 +132,10 @@ export default function BlogPage() {
       author: form.author || 'Luxotel Team',
       isPublished: form.isPublished,
       sortOrder: Number(form.sortOrder) || 0,
+      metaTitle: form.metaTitle,
+      metaDescription: form.metaDescription,
+      shareImage: form.shareImage,
+      noIndex: form.noIndex,
     }
     try {
       let result
@@ -417,6 +435,24 @@ export default function BlogPage() {
                     <span className="text-sm font-medium text-gray-700">Published</span>
                   </label>
                 </div>
+              </div>
+
+              {/* The post's own search result. Last, because the title and
+                  the excerpt above are what it falls back to and are usually
+                  enough. */}
+              <div className="border-t border-gray-200 pt-4">
+                <SeoFields
+                  value={{
+                    metaTitle: form.metaTitle || '',
+                    metaDescription: form.metaDescription || '',
+                    shareImage: form.shareImage || '',
+                    noIndex: form.noIndex === true,
+                  }}
+                  onChange={(patch: Partial<PageSeo>) => setForm(prev => ({ ...prev, ...patch }))}
+                  url={`${SITE_URL}/blog/${blogSlug(form.title)}`}
+                  fallbackTitle={form.title || 'Journal'}
+                  fallbackDescription={form.excerpt || form.content || ''}
+                />
               </div>
 
               <div className="flex justify-end gap-3 pt-2">

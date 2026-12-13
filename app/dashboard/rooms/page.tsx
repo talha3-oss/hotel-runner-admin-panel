@@ -27,6 +27,8 @@ import {
   updateAdminRoom,
 } from '../../../lib/api'
 import { ImageListField } from '../../../components/ImageField'
+import SeoFields, { PageSeo, EMPTY_SEO, seoFrom } from '../../../components/SeoFields'
+import { SITE_URL } from '../../../lib/siteUrl'
 import { useConfirm } from '../../../components/ConfirmProvider'
 
 
@@ -51,6 +53,10 @@ type GroupedRoom = {
   // the group's made a real divergence invisible: nine of this property's
   // eighteen rate plans sat OCCUPIED and off sale while the card said
   // Available, because the card shows whichever row the query returned first.
+  // One room code is one page, so its four SEO fields belong to the group
+  // rather than to a rate plan. The server writes them to every row sharing
+  // the code, so the first row's copy is the group's.
+  seo: PageSeo
   plans: Array<{ id: string; roomType: string; price: number; status: RoomStatus }>
 }
 
@@ -74,7 +80,18 @@ type RoomFormData = {
   status: RoomStatus
   description: string
   amenities: string
+  seo: PageSeo
 }
+
+
+// A room's address on the website, built the same way the website builds it.
+const roomPathSlug = (name: string): string =>
+  String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'room'
 
 const DEFAULT_IMAGE = 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=400'
 
@@ -101,6 +118,7 @@ const EMPTY_FORM: RoomFormData = {
   status: 'AVAILABLE',
   description: '',
   amenities: '',
+  seo: EMPTY_SEO,
 }
 
 const statusLabels: Record<RoomStatus, string> = {
@@ -137,6 +155,12 @@ export default function RoomsPage() {
   const askConfirm = useConfirm()
   const [rooms, setRooms] = useState<Room[]>([])
   const [hotels, setHotels] = useState<Hotel[]>([])
+  // The hotel's own permalink, for the preview's address. The website falls
+  // back to the id where a hotel has no slug, so this does too.
+  const hotelSlugOf = (id: string) => {
+    const hotel = hotels.find((h) => h.id === id)
+    return hotel?.slug || hotel?.id || 'hotel'
+  }
   const [allRatePlans, setAllRatePlans] = useState<RatePlanMeta[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -261,6 +285,7 @@ export default function RoomsPage() {
           countryName: room.countryName,
           discount: room.discount ?? 0,
           totalRooms: room.totalRooms ?? null,
+          seo: seoFrom(room),
           plans: [],
         })
       }
@@ -355,6 +380,7 @@ export default function RoomsPage() {
       status: group.status,
       description: group.description,
       amenities: group.amenities.join(', '),
+      seo: group.seo,
     })
     setExistingImages(group.images || [])
     setShowRoomForm(true)
@@ -458,6 +484,10 @@ export default function RoomsPage() {
           description: formData.description.trim(),
           amenities: parseCsvInput(formData.amenities),
           images,
+          // Sent with every rate plan row of this code. The server syncs them
+          // across the code's rows as well; this only means the answer is
+          // already right on the row that was edited.
+          ...formData.seo,
         }
 
         const errors: string[] = []
@@ -568,6 +598,7 @@ export default function RoomsPage() {
           roomCount,
           roomNumbers,
           discount: Number(formData.discount) || 0,
+          ...formData.seo,
         })
         if (!result.success) {
           errors.push(`${plan}: ${result.message || 'Failed'}`)
@@ -1144,6 +1175,18 @@ export default function RoomsPage() {
                     hint="Upload new ones or take any already in the library; hover a photo to remove it."
                     value={existingImages}
                     onChange={setExistingImages}
+                  />
+                </div>
+
+                {/* The room's page in Google. Last, under the pictures,
+                    because it is about the page rather than the room. */}
+                <div className="border-t border-gray-200 pt-4">
+                  <SeoFields
+                    value={formData.seo}
+                    onChange={(patch) => setFormData((prev) => ({ ...prev, seo: { ...prev.seo, ...patch } }))}
+                    url={`${SITE_URL}/hotels/${hotelSlugOf(formData.hotelId)}/rooms/${roomPathSlug(formData.name)}`}
+                    fallbackTitle={formData.name || 'Room'}
+                    fallbackDescription={formData.description}
                   />
                 </div>
 

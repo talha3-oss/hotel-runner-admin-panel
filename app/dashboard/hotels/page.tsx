@@ -45,6 +45,7 @@ import {
   updateHotel,
 } from '../../../lib/api'
 import { SITE_URL } from '../../../lib/siteUrl'
+import SeoFields, { PageSeo, EMPTY_SEO, seoFrom } from '../../../components/SeoFields'
 import { useConfirm } from '../../../components/ConfirmProvider'
 
 type NearbyPlace = { name: string; distance: string }
@@ -132,6 +133,7 @@ type HotelForm = {
   olderChildTakesAdultPlace: boolean
   olderChildNeedsAdultPlace: boolean
   onlyRoomsThatFit: boolean
+  seo: PageSeo
   limitRoomsPerBooking: boolean
   maxRoomsPerBooking: string
   bulkBookingMessage: string
@@ -212,6 +214,7 @@ const EMPTY_HOTEL: HotelForm = {
   olderChildTakesAdultPlace: true,
   olderChildNeedsAdultPlace: false,
   onlyRoomsThatFit: false,
+  seo: EMPTY_SEO,
   limitRoomsPerBooking: false,
   maxRoomsPerBooking: '5',
   bulkBookingMessage: '',
@@ -485,6 +488,7 @@ export default function HotelsPage() {
       olderChildTakesAdultPlace: hotel.olderChildTakesAdultPlace !== false,
       olderChildNeedsAdultPlace: hotel.olderChildNeedsAdultPlace === true,
       onlyRoomsThatFit: hotel.onlyRoomsThatFit === true,
+      seo: seoFrom(hotel),
       // Null is the switch off. The number box keeps 5 behind it so turning
       // the switch on offers something sensible rather than an empty field.
       limitRoomsPerBooking: Number(hotel.maxRoomsPerBooking) >= 1,
@@ -633,6 +637,7 @@ export default function HotelsPage() {
         olderChildTakesAdultPlace: hotelForm.olderChildTakesAdultPlace,
         olderChildNeedsAdultPlace: hotelForm.olderChildNeedsAdultPlace,
         onlyRoomsThatFit: hotelForm.onlyRoomsThatFit,
+        ...hotelForm.seo,
         // null, not 0 or "": the backend reads null as "no ceiling", and the
         // number typed while the switch was off must not quietly take effect.
         maxRoomsPerBooking: hotelForm.limitRoomsPerBooking
@@ -1423,6 +1428,22 @@ export default function HotelsPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">Full Description</label>
                   <p className="text-xs text-gray-400 mb-1">Detailed text shown in the About section and booking modal</p>
                   <textarea rows={4} className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none" placeholder="Full description of the hotel..." value={hotelForm.description} onChange={field('description')} />
+                </div>
+
+                {/* ── Search engines ──
+                    Straight after the two descriptions, because the meta
+                    description is the third one and the person writing them
+                    is already in that frame of mind. */}
+                <SectionHeading>Search Engines &amp; Sharing</SectionHeading>
+
+                <div className="col-span-2">
+                  <SeoFields
+                    value={hotelForm.seo}
+                    onChange={(patch) => setHotelForm((prev) => ({ ...prev, seo: { ...prev.seo, ...patch } }))}
+                    url={`${SITE_URL}/hotels/${slugPreview(hotelForm.slug) || slugPreview(hotelForm.name) || 'hotel'}`}
+                    fallbackTitle={hotelForm.name || 'Hotel'}
+                    fallbackDescription={hotelForm.shortDescription || hotelForm.description}
+                  />
                 </div>
 
                 {/* ── Amenities ── */}
