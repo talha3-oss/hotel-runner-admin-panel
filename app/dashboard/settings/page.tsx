@@ -7,7 +7,7 @@ import {
   UserIcon, ShieldCheckIcon, CheckCircleIcon, EnvelopeIcon, EyeIcon, EyeSlashIcon, KeyIcon,
   PaperAirplaneIcon, GlobeAltIcon, PhotoIcon, TrashIcon, ArrowUpTrayIcon, VideoCameraIcon,
   DocumentTextIcon, CalendarDaysIcon, ScaleIcon, IdentificationIcon, CreditCardIcon,
-  BanknotesIcon, DevicePhoneMobileIcon,
+  BanknotesIcon, DevicePhoneMobileIcon, MagnifyingGlassIcon,
 } from '@heroicons/react/24/outline'
 import {
   getAdminMe, updateAdminMe,
@@ -19,6 +19,8 @@ import {
   fetchPassportRetention, savePassportRetention, runPassportPurge,
   DEFAULT_PASSPORT_RETENTION, PassportRetention,
   fetchRateCompare, saveRateCompare, DEFAULT_RATE_COMPARE, RateCompare,
+  fetchSeoSettings, saveSeoSettings, fetchSitemapStatus, submitIndexNow,
+  DEFAULT_SEO_SETTINGS, SeoSettings,
   SiteSettings,
 } from '../../../lib/api'
 import { passwordProblem } from '../../../lib/passwordRule'
@@ -861,7 +863,7 @@ export default function SettingsPage() {
   const [user, setUser] = useState<AdminUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const [activeTab, setActiveTab] = useState<'profile' | 'site' | 'uploads' | 'security' | 'email' | 'emails' | 'booking-policy' | 'guest-features' | 'cancellation' | 'passports' | 'rate-compare' | 'auth-pages' | 'partner-api' | 'payments' | 'payment-logs' | 'ratetiger' | 'ratetiger-logs'>('profile')
+  const [activeTab, setActiveTab] = useState<'profile' | 'site' | 'uploads' | 'security' | 'email' | 'emails' | 'booking-policy' | 'guest-features' | 'seo' | 'cancellation' | 'passports' | 'rate-compare' | 'auth-pages' | 'partner-api' | 'payments' | 'payment-logs' | 'ratetiger' | 'ratetiger-logs'>('profile')
 
   // The header's menu links here with ?tab=..., so Profile and Settings land
   // where they say they will instead of always opening on Profile.
@@ -1396,6 +1398,80 @@ export default function SettingsPage() {
     }
   }
 
+  // ── What search engines are told ───────────────────────────────────────
+  //
+  // Verification tokens, analytics ids, the IndexNow key and the site's own
+  // address. The address is the field everything else leans on: the sitemap
+  // writes absolute URLs with it, robots.txt points at the sitemap with it,
+  // and IndexNow refuses a URL from any other host.
+  const [seo, setSeo] = useState<SeoSettings>(DEFAULT_SEO_SETTINGS)
+  const [seoDirty, setSeoDirty] = useState(false)
+  const [seoSaving, setSeoSaving] = useState(false)
+  const [seoLoaded, setSeoLoaded] = useState(false)
+  const [seoMsg, setSeoMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [sitemap, setSitemap] = useState<{ count: number; newest: string | null } | null>(null)
+  const [pinging, setPinging] = useState(false)
+
+  useEffect(() => {
+    if (activeTab !== 'seo' || seoLoaded) return
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    fetchSeoSettings(token)
+      .then(r => {
+        if (r.success && r.seo) setSeo(r.seo)
+        setSeoLoaded(true)
+        setSeoDirty(false)
+      })
+      .catch(() => {})
+    // What the sitemap holds, so this page can show that it works rather
+    // than asking somebody to go and read XML.
+    fetchSitemapStatus(token)
+      .then(r => {
+        if (r.success) setSitemap({ count: r.count ?? 0, newest: r.newest ?? null })
+      })
+      .catch(() => {})
+  }, [activeTab, seoLoaded])
+
+  const editSeo = (patch: Partial<SeoSettings>) => {
+    setSeo(prev => ({ ...prev, ...patch }))
+    setSeoDirty(true)
+  }
+
+  const handleSeoSave = async (e: FormEvent) => {
+    e.preventDefault()
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    setSeoSaving(true)
+    try {
+      const r = await saveSeoSettings(token, seo)
+      if (r.success) {
+        if (r.seo) setSeo(r.seo)
+        setSeoDirty(false)
+        setSeoMsg({ ok: true, text: 'Saved. The website picks these up within five minutes.' })
+      } else {
+        setSeoMsg({ ok: false, text: r.message || 'Could not save these settings.' })
+      }
+    } catch {
+      setSeoMsg({ ok: false, text: 'Could not reach the server.' })
+    } finally {
+      setSeoSaving(false)
+    }
+  }
+
+  const handleIndexNow = async () => {
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    setPinging(true)
+    try {
+      const r = await submitIndexNow(token)
+      setSeoMsg({ ok: r.success, text: r.message || (r.success ? 'Sent.' : 'Could not send.') })
+    } catch {
+      setSeoMsg({ ok: false, text: 'Could not reach the server.' })
+    } finally {
+      setPinging(false)
+    }
+  }
+
   // What a cancellation costs, and what a no-show costs. The hotel's own
   // written terms (confirmed 2026-11-26) are the defaults, so a panel
   // nobody has opened still charges what the hotel says it charges.
@@ -1640,6 +1716,11 @@ export default function SettingsPage() {
     // Beside Booking Policy for the same reason that one is here: both
     // decide what the guest's page offers, not what anything costs.
     { id: 'guest-features' as const, name: 'Guest Page', icon: DevicePhoneMobileIcon },
+    // What search engines are told: the verification tokens, the analytics
+    // ids, and the sitemap that keeps itself. Here rather than under Site
+    // Settings because none of it is about how the site looks, and all of it
+    // is pasted from somebody else's dashboard.
+    { id: 'seo' as const, name: 'SEO & Analytics', icon: MagnifyingGlassIcon },
     // What a cancellation costs, and what a no-show costs. Beside Booking
     // Policy because they read as one subject, and apart from it because
     // they are not: that one decides what a guest may ask for, this one
@@ -2226,6 +2307,247 @@ export default function SettingsPage() {
                   {featuresSaving ? 'Saving\u2026' : 'Save'}
                 </button>
                 {featuresDirty && <span className="text-xs text-gray-400">Unsaved changes</span>}
+              </div>
+            </form>
+          )}
+
+          {activeTab === 'seo' && (
+            <form onSubmit={handleSeoSave} className="space-y-6">
+              <div>
+                <h2 className="text-base font-semibold text-gray-800">SEO &amp; Analytics</h2>
+                <p className="mt-0.5 text-sm text-gray-500">
+                  What search engines are told about this site, and who is allowed to count its
+                  visitors. The sitemap builds itself from your hotels, rooms and pages &mdash; add or
+                  edit one and it is in there within the hour, with nothing to press here.
+                </p>
+              </div>
+
+              {seoMsg && (
+                <div className={`rounded-lg border px-4 py-3 text-sm ${seoMsg.ok
+                  ? 'border-green-200 bg-green-50 text-green-700'
+                  : 'border-red-200 bg-red-50 text-red-700'}`}>
+                  {seoMsg.text}
+                </div>
+              )}
+
+              {/* The address everything else is built on. First, and said
+                  plainly, because nothing below it works until it is right. */}
+              <div className="rounded-xl border border-gray-200 p-4">
+                <label className="block text-sm font-medium text-gray-700">Website address</label>
+                <input
+                  type="text"
+                  value={seo.siteUrl}
+                  onChange={(e) => editSeo({ siteUrl: e.target.value })}
+                  placeholder="https://www.luxotel.com"
+                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                />
+                <p className="mt-1 text-xs text-gray-400">
+                  The address guests actually visit. Everything on this page needs it: the sitemap
+                  lists full addresses, robots.txt points at the sitemap, and search engines refuse
+                  anything from a different address. Set this first.
+                </p>
+                {!seo.siteUrl && (
+                  <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                    Until this is filled in, the sitemap is served empty on purpose &mdash; a sitemap
+                    with the wrong address in it is worse than none.
+                  </p>
+                )}
+              </div>
+
+              {/* Verification */}
+              <div className="rounded-xl border border-gray-200 p-4 space-y-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-700">Verify this site</p>
+                  <p className="mt-0.5 text-xs text-gray-400">
+                    Each search engine gives you a short code to prove the site is yours. Paste the
+                    code &mdash; or the whole &lt;meta&gt; tag, it is unpicked for you &mdash; save, then press
+                    Verify in their dashboard.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Google Search Console</label>
+                  <input
+                    type="text"
+                    value={seo.googleVerification}
+                    onChange={(e) => editSeo({ googleVerification: e.target.value })}
+                    placeholder="google-site-verification code"
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  />
+                  <p className="mt-1 text-xs text-gray-400">
+                    Search Console &rarr; Settings &rarr; Ownership verification &rarr; HTML tag.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Bing Webmaster Tools</label>
+                  <input
+                    type="text"
+                    value={seo.bingVerification}
+                    onChange={(e) => editSeo({ bingVerification: e.target.value })}
+                    placeholder="msvalidate.01 code"
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Other verification tags</label>
+                  <textarea
+                    rows={3}
+                    value={seo.extraHeadTags}
+                    onChange={(e) => editSeo({ extraHeadTags: e.target.value })}
+                    placeholder={'<meta name="yandex-verification" content="..." />'}
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-xs focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  />
+                  <p className="mt-1 text-xs text-gray-400">
+                    One per line &mdash; Yandex, Pinterest, a domain check for an ad account. Only
+                    &lt;meta&gt; tags are used from here; anything else is ignored, which is deliberate.
+                  </p>
+                </div>
+              </div>
+
+              {/* Analytics */}
+              <div className="rounded-xl border border-gray-200 p-4 space-y-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-700">Analytics</p>
+                  <p className="mt-0.5 text-xs text-gray-400">
+                    Fill in either, or both. Nothing is loaded for a visitor until they have accepted
+                    Analytics cookies on the banner &mdash; so your numbers will be lower than the real
+                    traffic, and that is the law in the UK and the EU rather than a setting.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">Google Analytics (GA4)</label>
+                    <input
+                      type="text"
+                      value={seo.ga4Id}
+                      onChange={(e) => editSeo({ ga4Id: e.target.value })}
+                      placeholder="G-XXXXXXXXXX"
+                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                    />
+                    <p className="mt-1 text-xs text-gray-400">Admin &rarr; Data streams &rarr; Measurement ID.</p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">Google Tag Manager</label>
+                    <input
+                      type="text"
+                      value={seo.gtmId}
+                      onChange={(e) => editSeo({ gtmId: e.target.value })}
+                      placeholder="GTM-XXXXXXX"
+                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                    />
+                    <p className="mt-1 text-xs text-gray-400">Container ID. Everything else goes inside GTM.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* The sitemap, and telling people about it */}
+              <div className="rounded-xl border border-gray-200 p-4 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-medium text-gray-700">Sitemap</p>
+                    <p className="mt-0.5 text-xs text-gray-400">
+                      Built from your hotels, their room pages and the pages you make under Pages.
+                      Submit the address below once in each search engine; they come back on their own
+                      after that.
+                    </p>
+                  </div>
+                  {sitemap && (
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-semibold text-gray-700">{sitemap.count} addresses</p>
+                      {sitemap.newest && (
+                        <p className="text-xs text-gray-400">
+                          newest change {new Date(sitemap.newest).toLocaleDateString()}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {seo.siteUrl && (
+                  <div className="rounded-lg bg-gray-50 px-3 py-2 font-mono text-xs text-gray-600">
+                    {seo.siteUrl}/sitemap.xml
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">IndexNow key</label>
+                  <div className="mt-1 flex gap-2">
+                    <input
+                      type="text"
+                      value={seo.indexNowKey}
+                      onChange={(e) => editSeo({ indexNowKey: e.target.value })}
+                      placeholder="a long random string"
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-xs focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => editSeo({
+                        indexNowKey: Array.from({ length: 32 }, () =>
+                          'abcdef0123456789'[Math.floor(Math.random() * 16)]).join(''),
+                      })}
+                      className="shrink-0 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50"
+                    >
+                      Generate
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-gray-400">
+                    With this set, Bing, Yandex and DuckDuckGo are told within minutes whenever you
+                    save a page or a hotel, instead of waiting for them to come and look. Google does
+                    not take part; it reads the sitemap. Any random string will do &mdash; press Generate.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleIndexNow}
+                  disabled={pinging || !seo.indexNowKey || !seo.siteUrl || seoDirty}
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {pinging ? 'Sending\u2026' : 'Send every address to IndexNow now'}
+                </button>
+                {seoDirty && (
+                  <p className="text-xs text-gray-400">Save first &mdash; this sends what is stored, not what is typed.</p>
+                )}
+              </div>
+
+              {/* Indexing switch, last, because it is the dangerous one */}
+              <div className="rounded-xl border border-gray-200 p-4">
+                <label className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-medium text-gray-700">Allow search engines to index this site</p>
+                    <p className="mt-0.5 text-xs text-gray-400">
+                      Leave this on for the live site. Off tells every crawler to stay away from
+                      everything, which is for a test copy of the site &mdash; not for this one.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={seo.allowIndexing}
+                    onChange={(e) => editSeo({ allowIndexing: e.target.checked })}
+                    className="mt-1 h-4 w-4 shrink-0 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                  />
+                </label>
+                {!seo.allowIndexing && (
+                  <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+                    Off: the site is asking to be left out of Google and Bing entirely, and the
+                    sitemap is served empty. Pages already indexed will drop out over the following
+                    weeks.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={!seoDirty || seoSaving}
+                  className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {seoSaving ? 'Saving\u2026' : 'Save'}
+                </button>
+                {seoDirty && <span className="text-xs text-gray-400">Unsaved changes</span>}
               </div>
             </form>
           )}

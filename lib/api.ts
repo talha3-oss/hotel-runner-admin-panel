@@ -775,6 +775,87 @@ export async function saveGuestFeatures(token: string, features: GuestFeatures):
   return res.json()
 }
 
+// ── What search engines are told ──────────────────────────────────────────
+//
+// Verification tokens, the analytics ids, and the site's own address. Nothing
+// here is secret -- every one of these ends up in the HTML of every page --
+// but all of it is written here rather than in the website's code, so a new
+// property or a re-verification is a save rather than a deploy.
+
+export interface SeoSettings {
+  siteUrl: string
+  googleVerification: string
+  bingVerification: string
+  extraHeadTags: string
+  ga4Id: string
+  gtmId: string
+  indexNowKey: string
+  allowIndexing: boolean
+}
+
+export interface SeoResult {
+  success: boolean
+  message?: string
+  seo?: SeoSettings
+  defaults?: SeoSettings
+}
+
+export interface SitemapResult {
+  success: boolean
+  message?: string
+  count?: number
+  newest?: string | null
+  entries?: { path: string; lastmod: string | null; priority?: number }[]
+}
+
+export const DEFAULT_SEO_SETTINGS: SeoSettings = {
+  siteUrl: '',
+  googleVerification: '',
+  bingVerification: '',
+  extraHeadTags: '',
+  ga4Id: '',
+  gtmId: '',
+  indexNowKey: '',
+  allowIndexing: true,
+}
+
+export async function fetchSeoSettings(token: string): Promise<SeoResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/seo`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json()
+}
+
+export async function saveSeoSettings(token: string, seo: SeoSettings): Promise<SeoResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/seo`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ seo }),
+  })
+  return res.json()
+}
+
+/** What the sitemap holds right now -- a count and the newest change -- so
+ *  the panel can show that it works without anybody opening an XML file. */
+export async function fetchSitemapStatus(token: string): Promise<SitemapResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/seo/sitemap`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json()
+}
+
+/** Push every address to IndexNow by hand. Pages ping on their own when they
+ *  are saved; this is for a first setup, or edits made before the key was in. */
+export async function submitIndexNow(token: string): Promise<{ success: boolean; message?: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/seo/indexnow`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  return res.json()
+}
+
 // ── What a cancellation costs ─────────────────────────────────────────────
 //
 // A different thing from the booking policy above, which is only about how
