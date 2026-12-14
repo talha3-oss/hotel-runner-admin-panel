@@ -1575,6 +1575,18 @@ export default function HomepagePage() {
               <MediaPicker
                 kind="image"
                 allowSvg
+                // A row of logos, so several at a time.
+                multiple
+                onPickMany={(urls) => {
+                  setFooter(prev => ({
+                    ...prev,
+                    partnerLogos: [
+                      ...prev.partnerLogos,
+                      ...urls.filter((u) => u && !prev.partnerLogos.includes(u)),
+                    ],
+                  }))
+                  setFooterDirty(true)
+                }}
                 onPick={(url) => {
                   setFooter(prev => prev.partnerLogos.includes(url)
                     ? prev

@@ -68,6 +68,25 @@ interface ContentSection {
   columns?: SitemapColumn[]
   /** Price List only: one group per chip. */
   groups?: PriceGroup[]
+  /** How large this section's writing is drawn. The same three the homepage's
+   *  sections carry, kept under the same key, so one helper on the website
+   *  reads both. Absent means the size the section was written with. */
+  style?: SectionTextStyle
+}
+
+interface SectionTextStyle {
+  headingSize?: number
+  headingWeight?: number
+  bodySize?: number
+}
+
+// What a section is drawn at when nobody has moved the sliders. These are the
+// sizes the page already used, so opening a section and saving it changes
+// nothing about how it looks.
+const TEXT_STYLE_DEFAULTS: Required<SectionTextStyle> = {
+  headingSize: 40,
+  headingWeight: 400,
+  bodySize: 16,
 }
 
 // ─── Section type metadata ────────────────────────────────────────────────────
@@ -909,6 +928,14 @@ function SectionFormModal({ initial, isNew, onSave, onClose }: {
             {shotPicking !== null && (
               <MediaPicker
                 kind="image"
+                // Several at once when adding to the gallery, one when
+                // replacing a picture that is already in it -- there is no
+                // such thing as replacing one picture with four.
+                multiple={shotPicking === 'new'}
+                onPickMany={(urls) => setShots([
+                  ...shots,
+                  ...urls.map((url) => ({ image: url, caption: '' })),
+                ])}
                 onPick={(url) => {
                   if (shotPicking === 'new') setShots([...shots, { image: url, caption: '' }])
                   else updShot(shotPicking, 'image', url)
@@ -1001,6 +1028,52 @@ function SectionFormModal({ initial, isNew, onSave, onClose }: {
             </div>
           </>)}
 
+          {/* ══ TEXT SIZES ══
+              Last in every section's form, whatever the type, so its place is
+              one thing an admin can learn once. Three controls rather than one
+              per field: a heading and a paragraph are the two things on a
+              section, and a slider per field would be five more rows on every
+              form for a thing most sections never change. */}
+          <SectionHeading>Text Sizes</SectionHeading>
+          <p className="-mt-2 text-xs text-gray-500">
+            The size on a wide screen. Narrow screens scale down from it by themselves, so a
+            heading set to 60 does not run off the side of a phone.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">
+                Heading size — {s.style?.headingSize ?? TEXT_STYLE_DEFAULTS.headingSize}px
+              </label>
+              <input type="range" min={16} max={120} className="w-full"
+                value={s.style?.headingSize ?? TEXT_STYLE_DEFAULTS.headingSize}
+                onChange={e => set({ style: { ...TEXT_STYLE_DEFAULTS, ...s.style, headingSize: Number(e.target.value) } })} />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Heading weight</label>
+              <select className={inp}
+                value={s.style?.headingWeight ?? TEXT_STYLE_DEFAULTS.headingWeight}
+                onChange={e => set({ style: { ...TEXT_STYLE_DEFAULTS, ...s.style, headingWeight: Number(e.target.value) } })}>
+                <option value={300}>Light</option>
+                <option value={400}>Normal</option>
+                <option value={600}>Semi-bold</option>
+                <option value={700}>Bold</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">
+                Body size — {s.style?.bodySize ?? TEXT_STYLE_DEFAULTS.bodySize}px
+              </label>
+              <input type="range" min={12} max={40} className="w-full"
+                value={s.style?.bodySize ?? TEXT_STYLE_DEFAULTS.bodySize}
+                onChange={e => set({ style: { ...TEXT_STYLE_DEFAULTS, ...s.style, bodySize: Number(e.target.value) } })} />
+            </div>
+          </div>
+          {s.style && (
+            <button type="button" onClick={() => set({ style: undefined })}
+              className="text-xs font-medium text-gray-500 hover:text-gray-800 underline">
+              Back to the sizes this section was written with
+            </button>
+          )}
 
         </div>
 

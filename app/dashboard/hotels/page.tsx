@@ -155,6 +155,70 @@ type HotelForm = {
   reviewUrl: string
   emailInstructionOn: boolean
   emailInstruction: string
+  textSizes: Record<TextSizeKey, TextSizeRow>
+}
+
+/** The parts of a hotel page whose text sizes an admin can set, with the size
+ *  each one is written at. The written size is the placeholder, so an empty box
+ *  says what it will look like rather than nothing at all -- and an empty box
+ *  really does leave that part exactly as it is.
+ *
+ *  The keys are the ones the hotel page reads
+ *  (Front-end-luxotel/lib/sectionStyle.ts, HOTEL_TEXT_PARTS); a key invented
+ *  here would simply be ignored there. */
+const TEXT_SIZE_PARTS = [
+  { key: 'hero', label: 'Hero', hint: 'The hotel name over the big picture, and the sale line above it', heading: 72, body: 14 },
+  { key: 'about', label: 'About section', hint: 'The About title and the description under it', heading: 48, body: 20 },
+  { key: 'details', label: 'Hotel Details card', hint: 'The sentence at the top of the card, and the details under it', heading: 36, body: 16 },
+  { key: 'rooms', label: 'Rooms section', hint: 'The rooms title and its introduction', heading: 60, body: 18 },
+  { key: 'bookDirect', label: 'Book Direct band', hint: 'The title and the line under it', heading: 60, body: 18 },
+  { key: 'dining', label: 'Dining section', hint: 'The title, the bold subtitle and the description', heading: 60, body: 18 },
+  { key: 'business', label: 'Business & Events section', hint: 'The title, the bold subtitle and the description', heading: 60, body: 18 },
+  { key: 'accessibility', label: 'Accessibility line', hint: 'The statement at the bottom of the page', heading: 30, body: 30 },
+] as const
+
+type TextSizeKey = (typeof TEXT_SIZE_PARTS)[number]['key']
+
+/** Held as strings, because empty is a real answer here: it means "leave this
+ *  part the size it was written at". */
+type TextSizeRow = { headingSize: string; headingWeight: string; bodySize: string }
+
+const EMPTY_TEXT_SIZES = Object.fromEntries(
+  TEXT_SIZE_PARTS.map((part) => [part.key, { headingSize: '', headingWeight: '', bodySize: '' }]),
+) as Record<TextSizeKey, TextSizeRow>
+
+const readTextSizes = (raw: unknown): Record<TextSizeKey, TextSizeRow> => {
+  const box = asRecord(raw) || {}
+  const numText = (value: unknown) => (Number.isFinite(Number(value)) && value !== null && value !== '' ? String(Math.round(Number(value))) : '')
+  return Object.fromEntries(
+    TEXT_SIZE_PARTS.map((part) => {
+      const row = asRecord(box[part.key]) || {}
+      return [part.key, {
+        headingSize: numText(row.headingSize),
+        headingWeight: numText(row.headingWeight),
+        bodySize: numText(row.bodySize),
+      }]
+    }),
+  ) as Record<TextSizeKey, TextSizeRow>
+}
+
+/** Only the boxes somebody filled in are sent. A part with all three empty is
+ *  left out of the saved object entirely. */
+const textSizesPayload = (rows: Record<TextSizeKey, TextSizeRow>) => {
+  const out: Record<string, Record<string, number>> = {}
+  for (const part of TEXT_SIZE_PARTS) {
+    const row = rows[part.key]
+    const one: Record<string, number> = {}
+    const take = (key: 'headingSize' | 'headingWeight' | 'bodySize', lo: number, hi: number) => {
+      const n = Number(row?.[key])
+      if (row?.[key] !== '' && Number.isFinite(n)) one[key] = Math.min(hi, Math.max(lo, Math.round(n)))
+    }
+    take('headingSize', 16, 120)
+    take('headingWeight', 100, 900)
+    take('bodySize', 12, 40)
+    if (Object.keys(one).length) out[part.key] = one
+  }
+  return Object.keys(out).length ? out : null
 }
 
 /** Mirrors the backend's rule so the preview under the field is the address
@@ -238,6 +302,7 @@ const EMPTY_HOTEL: HotelForm = {
   reviewUrl: '',
   emailInstructionOn: false,
   emailInstruction: '',
+  textSizes: EMPTY_TEXT_SIZES,
 }
 
 const parseCsv = (value: string) =>
@@ -493,6 +558,7 @@ export default function HotelsPage() {
       accessibilityImage: typeof detailContent?.accessibilityImage === 'string' ? detailContent.accessibilityImage : '',
       bookDirectTitle: typeof detailContent?.bookDirectTitle === 'string' ? detailContent.bookDirectTitle : '',
       bookDirectSubtitle: typeof detailContent?.bookDirectSubtitle === 'string' ? detailContent.bookDirectSubtitle : '',
+      textSizes: readTextSizes(detailContent?.textSizes),
       childrenAllowed: hotel.childrenAllowed !== false,
       childrenPrice: String(hotel.childrenPrice ?? 0),
       adultMinAge: String(hotel.adultMinAge ?? 13),
@@ -641,6 +707,7 @@ export default function HotelsPage() {
           accessibilityImage: accessibilityImagePath || null,
           bookDirectTitle: hotelForm.bookDirectTitle.trim() || null,
           bookDirectSubtitle: hotelForm.bookDirectSubtitle.trim() || null,
+          textSizes: textSizesPayload(hotelForm.textSizes),
         },
         childrenAllowed: hotelForm.childrenAllowed,
         childrenPrice: Number(hotelForm.childrenPrice) || 0,
@@ -1783,6 +1850,88 @@ export default function HotelsPage() {
                     value={hotelForm.accessibilityImage}
                     onChange={(url) => setHotelForm((prev) => ({ ...prev, accessibilityImage: url }))}
                   />
+                </div>
+
+                {/* ── Text sizes ──
+                    One row per part of the hotel page. Every box may be left
+                    empty, and empty means "the size it is written at" -- the
+                    number in grey. Nothing on any hotel page moves until
+                    somebody types a number here. */}
+                <SectionHeading>Text Sizes</SectionHeading>
+
+                <div className="col-span-2">
+                  <p className="text-xs text-gray-400 -mt-2 mb-3">
+                    The size on a wide screen. Each one shrinks on its own for phones, so there is
+                    nothing to fill in twice. Leave a box empty to keep the size the page already uses
+                    (shown in grey). Weight goes from 100 (thin) to 900 (heavy).
+                  </p>
+
+                  <div className="overflow-hidden rounded-md border border-gray-200">
+                    <div className="hidden sm:grid grid-cols-[1fr_6rem_6rem_6rem] gap-2 bg-gray-50 px-3 py-2 text-xs font-medium text-gray-500">
+                      <span>Section</span>
+                      <span>Heading px</span>
+                      <span>Weight</span>
+                      <span>Body px</span>
+                    </div>
+                    {TEXT_SIZE_PARTS.map((part) => {
+                      const row = hotelForm.textSizes[part.key]
+                      const set = (key: keyof TextSizeRow) => (e: React.ChangeEvent<HTMLInputElement>) =>
+                        setHotelForm((prev) => ({
+                          ...prev,
+                          textSizes: {
+                            ...prev.textSizes,
+                            [part.key]: { ...prev.textSizes[part.key], [key]: e.target.value },
+                          },
+                        }))
+                      return (
+                        <div
+                          key={part.key}
+                          className="grid grid-cols-2 sm:grid-cols-[1fr_6rem_6rem_6rem] items-center gap-2 border-t border-gray-100 px-3 py-2"
+                        >
+                          <div className="col-span-2 sm:col-span-1">
+                            <p className="text-sm font-medium text-gray-700">{part.label}</p>
+                            <p className="text-xs text-gray-400">{part.hint}</p>
+                          </div>
+                          <input
+                            type="number"
+                            min={16}
+                            max={120}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
+                            placeholder={String(part.heading)}
+                            value={row.headingSize}
+                            onChange={set('headingSize')}
+                          />
+                          <input
+                            type="number"
+                            min={100}
+                            max={900}
+                            step={100}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
+                            placeholder="as is"
+                            value={row.headingWeight}
+                            onChange={set('headingWeight')}
+                          />
+                          <input
+                            type="number"
+                            min={12}
+                            max={40}
+                            className="w-full px-2 py-1.5 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
+                            placeholder={String(part.body)}
+                            value={row.bodySize}
+                            onChange={set('bodySize')}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setHotelForm((prev) => ({ ...prev, textSizes: EMPTY_TEXT_SIZES }))}
+                    className="mt-2 text-xs text-gray-500 underline hover:text-gray-700"
+                  >
+                    Back to the sizes this page was written with
+                  </button>
                 </div>
 
                 {/* ── Search engines ──

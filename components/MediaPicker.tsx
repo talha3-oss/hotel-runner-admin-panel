@@ -38,6 +38,8 @@ export default function MediaPicker({
   kind,
   allowSvg = false,
   onPick,
+  multiple = false,
+  onPickMany,
   onClose,
 }: {
   kind: Kind
@@ -47,6 +49,13 @@ export default function MediaPicker({
    *  one it does take, and refuses it if anything scriptable survives. */
   allowSvg?: boolean
   onPick: (url: string) => void
+  /** Take several at once. Only fields that hold a list of pictures pass
+   *  this -- a field with room for one has nothing to do with a second. */
+  multiple?: boolean
+  /** Where the several go. Called once, with everything that was ticked, so
+   *  the field writing them can append in one go rather than fighting its own
+   *  state once per picture. */
+  onPickMany?: (urls: string[]) => void
   onClose: () => void
 }) {
   const [files, setFiles] = useState<GalleryFile[]>([])
@@ -56,6 +65,10 @@ export default function MediaPicker({
   const [term, setTerm] = useState('')
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
+  // What has been ticked, when several may be. Kept across pages and across
+  // searches on purpose: picking two from page one and three from page four
+  // is the whole reason this exists.
+  const [chosen, setChosen] = useState<string[]>([])
 
   // Large enough to store and far too large to put behind a heading. The
   // limit in Settings is about what the server will take; this is about what
@@ -192,7 +205,12 @@ export default function MediaPicker({
             From the library, or upload a new one — up to {limitMb} MB.
           </p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
+          {/* type="button", here and on the pager below. Without it a button
+              inside a <form> is a submit button, and this picker is opened
+              from inside the room form -- so turning to page two saved the
+              room and shut the picker, which is exactly what it looked like.
+              Nothing in a picker submits anything. */}
+          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-700">
             <XMarkIcon className="h-5 w-5" />
           </button>
         </div>
@@ -273,10 +291,28 @@ export default function MediaPicker({
                   key={`${file.folder}/${file.name}`}
                   type="button"
                   title={file.name}
-                  onClick={() => { onPick(file.url); onClose() }}
-                  className="group overflow-hidden rounded-lg border border-gray-200 bg-white text-left hover:border-primary-500 hover:ring-2 hover:ring-primary-200"
+                  onClick={() => {
+                    if (!multiple) { onPick(file.url); onClose(); return }
+                    setChosen((prev) => prev.includes(file.url)
+                      ? prev.filter((u) => u !== file.url)
+                      : [...prev, file.url])
+                  }}
+                  className={`group overflow-hidden rounded-lg border bg-white text-left hover:border-primary-500 hover:ring-2 hover:ring-primary-200 ${
+                    chosen.includes(file.url)
+                      ? 'border-primary-500 ring-2 ring-primary-400'
+                      : 'border-gray-200'
+                  }`}
                 >
                   <div className="relative aspect-square w-full bg-gray-50">
+                    {/* The number says how many were ticked before this one,
+                        because the order they are ticked in is the order they
+                        are added in -- and in a gallery the first picture is
+                        the cover. */}
+                    {multiple && chosen.includes(file.url) && (
+                      <span className="absolute right-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-primary-600 text-[11px] font-bold text-white shadow">
+                        {chosen.indexOf(file.url) + 1}
+                      </span>
+                    )}
                     {file.kind === 'video' ? (
                       <>
                         <video src={getApiAssetUrl(file.url)} preload="metadata" muted playsInline
@@ -305,15 +341,51 @@ export default function MediaPicker({
           )}
         </div>
 
+        {/* Taking several at once. The bar is always there in that mode, so
+            "how do I finish?" has an answer on screen before anything is
+            ticked rather than after. */}
+        {multiple && (
+          <div className="flex items-center justify-between gap-3 border-t border-gray-100 bg-gray-50 px-5 py-2.5">
+            <span className="text-xs text-gray-500">
+              {chosen.length === 0
+                ? 'Tap the pictures you want — you can turn the page and keep picking.'
+                : `${chosen.length} picture${chosen.length === 1 ? '' : 's'} chosen`}
+            </span>
+            <div className="flex items-center gap-2">
+              {chosen.length > 0 && (
+                <button type="button" onClick={() => setChosen([])}
+                  className="rounded-md border border-gray-300 px-3 py-1.5 text-xs text-gray-600 hover:bg-white">
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={chosen.length === 0}
+                onClick={() => {
+                  if (chosen.length === 0) return
+                  // One call with all of them: a field appending one at a
+                  // time from its own state would keep only the last.
+                  if (onPickMany) onPickMany(chosen)
+                  else chosen.forEach((url) => onPick(url))
+                  onClose()
+                }}
+                className="rounded-md bg-primary-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
+              >
+                Add {chosen.length > 0 ? chosen.length : ''} {chosen.length === 1 ? 'picture' : 'pictures'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Pager */}
         {pages > 1 && (
           <div className="flex items-center justify-center gap-3 border-t border-gray-100 px-5 py-2.5">
-            <button onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={page <= 1}
+            <button type="button" onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={page <= 1}
               className="rounded-md border border-gray-300 px-3 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-40">
               Previous
             </button>
             <span className="text-xs text-gray-500">Page {page} of {pages}</span>
-            <button onClick={() => setPage((p) => Math.min(p + 1, pages))} disabled={page >= pages}
+            <button type="button" onClick={() => setPage((p) => Math.min(p + 1, pages))} disabled={page >= pages}
               className="rounded-md border border-gray-300 px-3 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-40">
               Next
             </button>

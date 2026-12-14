@@ -379,6 +379,14 @@ export function ImageListField({
         <MediaPicker
           kind="image"
           onPick={add}
+          // A gallery takes as many as are ticked. Appending them in one call
+          // rather than one at a time: `add` reads `value` as it was when the
+          // picker opened, so a loop over it would keep only the last.
+          multiple
+          onPickMany={(urls) => {
+            const fresh = urls.filter((u) => u && !value.includes(u))
+            if (fresh.length) onChange([...value, ...fresh])
+          }}
           onClose={() => setPicking(false)}
         />
       )}
