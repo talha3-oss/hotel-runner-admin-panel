@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   PlusIcon, PencilIcon, TrashIcon, XMarkIcon,
   PhotoIcon, ChevronUpIcon, ChevronDownIcon, CheckCircleIcon, VideoCameraIcon,
+  DocumentDuplicateIcon,
 } from '@heroicons/react/24/outline'
 import {
   fetchAdminPages, fetchAdminPageById, updateLandingPage,
@@ -1082,6 +1083,29 @@ export default function PageEditorModal({ slug, pageName, onClose }: {
     [arr[i], arr[j]] = [arr[j], arr[i]]; return arr
   })
 
+  // A copy of a section, directly under the one it was copied from.
+  //
+  // Building a page meant filling the same form again every time two sections
+  // were nearly alike -- a row of pictures, a block of text with one word
+  // changed -- and the longer ones carry a dozen items each. Copy, edit the
+  // two things that differ, save.
+  //
+  // A deep copy, or the two would share their items array: editing a picture
+  // in the copy would change it in the original, and the admin would have no
+  // way of seeing why. structuredClone where the browser has it, which is all
+  // of them this panel supports; the JSON round trip is there because a
+  // section is plain data and it costs one line to be sure.
+  const duplicate = (i: number) => setSections(prev => {
+    const source = prev[i]
+    if (!source) return prev
+    const copy = typeof structuredClone === 'function'
+      ? structuredClone(source)
+      : JSON.parse(JSON.stringify(source)) as ContentSection
+    const arr = [...prev]
+    arr.splice(i + 1, 0, copy)
+    return arr
+  })
+
   const del = async (i: number) => {
     const ok = await askConfirm({
       title: 'Remove this section?',
@@ -1198,6 +1222,11 @@ export default function PageEditorModal({ slug, pageName, onClose }: {
                         <button onClick={() => { setEditingIndex(i); setShowForm(true) }}
                           className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-gray-300 bg-white rounded-lg hover:bg-gray-50">
                           <PencilIcon className="h-3.5 w-3.5" /> Edit
+                        </button>
+                        <button onClick={() => duplicate(i)}
+                          title="Make a copy of this section, just below it"
+                          className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-gray-300 bg-white rounded-lg hover:bg-gray-50">
+                          <DocumentDuplicateIcon className="h-3.5 w-3.5" /> Duplicate
                         </button>
                         <button onClick={() => del(i)}
                           className="p-1.5 rounded-lg border border-red-200 text-red-500 hover:bg-red-50">
