@@ -13,6 +13,20 @@ import {
 } from '../../../lib/api'
 import { getApiAssetUrl } from '../../../lib/api'
 import ImageField from '../../../components/ImageField'
+import dynamic from 'next/dynamic'
+
+// TipTap is ~100 KB and nothing here needs it until a section is opened for
+// writing, so it is fetched then rather than on the way to Settings. The
+// panel went white for a moment before it appeared once already, and this is
+// the import that did it -- see the editor's other two uses, both lazy.
+const RichTextEditor = dynamic(() => import('../../../components/RichTextEditor'), {
+  ssr: false,
+  loading: () => (
+    <div className="rounded-lg border border-gray-300 bg-gray-50 px-3 py-6 text-center text-sm text-gray-400">
+      Loading editor…
+    </div>
+  ),
+})
 import { useConfirm } from '../../../components/ConfirmProvider'
 
 // The emails the site sends, as the admin arranges them.
@@ -25,8 +39,19 @@ import { useConfirm } from '../../../components/ConfirmProvider'
 // Sections marked with a padlock take their content from the booking. They
 // can be moved and turned off; there is nothing in them to write.
 
-/** How a field is asked for. Everything else is a single line. */
-const LONG_FIELDS = new Set(['text'])
+/** How a field is asked for. Everything else is a single line.
+ *
+ *  These are the fields written in the editor: bold, italics, underline, a
+ *  list, an alignment, a link. Everything saved before it existed is plain
+ *  typing and still arrives as typed -- the editor is given it as paragraphs
+ *  and the server keeps sending it the old way until somebody formats
+ *  something. The same list lives in the backend's emailTemplate.service as
+ *  RICH_FIELDS, which is what decides that a field may carry markup at all;
+ *  the two have to agree. */
+const LONG_FIELDS = new Set([
+  'text',
+  'newText', 'changedText', 'cancelledText', 'checkedInText', 'checkedOutText',
+])
 
 /** Fields that are a picture: uploaded or chosen from the gallery, rather
  *  than an address typed by hand. What is stored is a full web address --
@@ -763,11 +788,11 @@ export default function EmailDesigner() {
                               allowSvg
                             />
                           ) : LONG_FIELDS.has(field) ? (
-                            <textarea
-                              rows={3}
+                            <RichTextEditor
                               value={b[field as keyof EmailBlock] as string || ''}
-                              onChange={(e) => setField(i, field, e.target.value)}
-                              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                              onChange={(html) => setField(i, field, html)}
+                              minHeight={110}
+                              simple
                             />
                           ) : (
                             <input

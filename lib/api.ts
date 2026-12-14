@@ -2105,6 +2105,10 @@ export interface Subscriber {
   source: string | null
   createdAt: string
   unsubscribedAt: string | null
+  /** When the welcome email went to them, or null while it has not. The five
+   *  addresses on the list before that email existed have null here; nothing
+   *  writes to them until somebody presses Send. */
+  welcomeSentAt: string | null
 }
 
 export async function fetchSubscribers(
@@ -2119,6 +2123,18 @@ export async function fetchSubscribers(
   const res = await fetch(`${API_BASE_URL}/api/v1/newsletter/admin?${query.toString()}`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store',
+  })
+  return res.json()
+}
+
+/** Sends the welcome email to one subscriber. `force` is for sending it a
+ *  second time: without it the server refuses a row that already has a date,
+ *  which is what stops a double-click sending two. */
+export async function sendWelcomeEmail(token: string, id: string, force = false) {
+  const res = await fetch(`${API_BASE_URL}/api/v1/newsletter/admin/${id}/welcome`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ force }),
   })
   return res.json()
 }

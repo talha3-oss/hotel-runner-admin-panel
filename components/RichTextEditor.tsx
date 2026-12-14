@@ -80,7 +80,7 @@ function Divider() {
   return <span className="mx-1 h-5 w-px bg-gray-200" />
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, simple = false }: { editor: Editor; simple?: boolean }) {
   const setLink = useCallback(() => {
     const previous = editor.getAttributes('link').href || ''
     const url = window.prompt('Web address for this link:', previous)
@@ -101,6 +101,12 @@ function Toolbar({ editor }: { editor: Editor }) {
 
   return (
     <div className="flex flex-wrap items-center gap-0.5 border-b border-gray-200 bg-gray-50 px-2 py-1.5">
+      {/* An email is not a web page. A font size or a heading written into one
+          is drawn by whatever mail client opens it -- Outlook has its own
+          ideas about both -- and the layouts already set the size of every
+          section. So the simple toolbar offers the formatting that travels:
+          bold, italics, underline, a list, an alignment, a link. */}
+      {!simple && (
       <select
         title="Text size"
         value={currentSize}
@@ -116,8 +122,9 @@ function Toolbar({ editor }: { editor: Editor }) {
           <option key={s.label} value={s.value}>{s.label}</option>
         ))}
       </select>
+      )}
 
-      <Divider />
+      {!simple && <Divider />}
 
       <ToolbarButton title="Bold" active={editor.isActive('bold')}
         onClick={() => editor.chain().focus().toggleBold().run()}>
@@ -136,16 +143,20 @@ function Toolbar({ editor }: { editor: Editor }) {
         <span className="line-through">S</span>
       </ToolbarButton>
 
-      <Divider />
+      {!simple && (
+        <>
+          <Divider />
 
-      <ToolbarButton title="Large heading" active={editor.isActive('heading', { level: 2 })}
-        onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
-        H1
-      </ToolbarButton>
-      <ToolbarButton title="Small heading" active={editor.isActive('heading', { level: 3 })}
-        onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
-        H2
-      </ToolbarButton>
+          <ToolbarButton title="Large heading" active={editor.isActive('heading', { level: 2 })}
+            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
+            H1
+          </ToolbarButton>
+          <ToolbarButton title="Small heading" active={editor.isActive('heading', { level: 3 })}
+            onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
+            H2
+          </ToolbarButton>
+        </>
+      )}
 
       <Divider />
 
@@ -198,11 +209,16 @@ export default function RichTextEditor({
   onChange,
   placeholder,
   minHeight = 180,
+  simple = false,
 }: {
   value: string
   onChange: (html: string) => void
   placeholder?: string
   minHeight?: number
+  /** A shorter toolbar, for text that ends up in an email rather than on a
+   *  page: no font sizes and no headings, because mail clients draw those
+   *  however they like. */
+  simple?: boolean
 }) {
   const editor = useEditor({
     // Next renders this on the server first; letting Tiptap do the same warns
@@ -259,7 +275,7 @@ export default function RichTextEditor({
 
   return (
     <div className="overflow-hidden rounded-lg border border-gray-300 focus-within:ring-2 focus-within:ring-primary-500">
-      <Toolbar editor={editor} />
+      <Toolbar editor={editor} simple={simple} />
       <EditorContent editor={editor} />
       {placeholder && editor.isEmpty && (
         <p className="px-3 pb-2 text-xs text-gray-400">{placeholder}</p>

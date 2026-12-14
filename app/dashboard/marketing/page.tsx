@@ -6,12 +6,15 @@ import {
   TrashIcon,
   ArrowDownTrayIcon,
   EnvelopeIcon,
+  PaperAirplaneIcon,
+  CheckCircleIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
 } from '@heroicons/react/24/outline'
 import {
   fetchSubscribers,
   deleteSubscriber,
+  sendWelcomeEmail,
   downloadSubscribersCsv,
   Subscriber,
 } from '../../../lib/api'
@@ -35,6 +38,8 @@ export default function MarketingPage() {
   const [error, setError] = useState('')
   const [exporting, setExporting] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [sending, setSending] = useState<string | null>(null)
+  const [note, setNote] = useState('')
 
   // The search asks the server, so it waits for a pause in typing rather than
   // sending a request per keystroke.
@@ -95,6 +100,43 @@ export default function MarketingPage() {
     }
   }
 
+  // The welcome email, by hand.
+  //
+  // It goes out by itself the moment somebody signs up. This is for the
+  // addresses that were already on the list when that email was built, and
+  // for the ones where it did not arrive -- so sending it a second time has
+  // to be possible, and has to be asked about first.
+  const sendWelcome = async (row: Subscriber) => {
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    const again = Boolean(row.welcomeSentAt)
+    if (again) {
+      const ok = await askConfirm({
+        title: 'Send the welcome email again?',
+        lines: [row.email, `Already sent on ${formatDate(row.welcomeSentAt as string)}.`],
+        confirmLabel: 'Send again',
+      })
+      if (!ok) return
+    }
+
+    setSending(row.id)
+    setError('')
+    setNote('')
+    try {
+      const result = await sendWelcomeEmail(token, row.id, again)
+      if (result.success) {
+        setNote(`Welcome email sent to ${row.email}.`)
+        await load()
+      } else {
+        setError(result.message || 'Could not send that.')
+      }
+    } catch {
+      setError('Could not reach the server.')
+    } finally {
+      setSending(null)
+    }
+  }
+
   const remove = async (row: Subscriber) => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
@@ -125,6 +167,8 @@ export default function MarketingPage() {
           <h1 className="text-2xl font-bold text-gray-900">Marketing</h1>
           <p className="mt-1 text-sm text-gray-500">
             Everyone who signed up through the footer on the site. {total} {total === 1 ? 'person' : 'people'}.
+            Anybody signing up now gets the welcome email by themselves — the button is for the ones who
+            joined before it existed, or where it did not arrive. You can write it in Settings → Emails.
           </p>
         </div>
         <button
@@ -139,6 +183,10 @@ export default function MarketingPage() {
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+      )}
+
+      {note && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{note}</div>
       )}
 
       <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -175,6 +223,7 @@ export default function MarketingPage() {
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500">First Name</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500">Email</th>
                 <th className="hidden px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500 sm:table-cell">Signed Up</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500">Welcome Email</th>
                 <th className="hidden px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500 md:table-cell">From</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-gray-500">Actions</th>
               </tr>
@@ -192,8 +241,36 @@ export default function MarketingPage() {
                     )}
                   </td>
                   <td className="hidden px-4 py-3 text-sm text-gray-500 sm:table-cell">{formatDate(row.createdAt)}</td>
+                  <td className="px-4 py-3 text-sm">
+                    {row.welcomeSentAt ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                        <CheckCircleIcon className="h-4 w-4" />
+                        Sent
+                        <span className="text-gray-400">{formatDate(row.welcomeSentAt)}</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium uppercase text-amber-700">
+                        Not sent
+                      </span>
+                    )}
+                  </td>
                   <td className="hidden px-4 py-3 font-mono text-xs text-gray-400 md:table-cell">{row.source || '—'}</td>
                   <td className="px-4 py-3 text-right">
+                    <button
+                      onClick={() => sendWelcome(row)}
+                      disabled={sending === row.id || Boolean(row.unsubscribedAt)}
+                      title={
+                        row.unsubscribedAt
+                          ? 'They have asked to come off the list'
+                          : row.welcomeSentAt
+                            ? 'Send the welcome email again'
+                            : 'Send the welcome email'
+                      }
+                      className="mr-2 inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+                    >
+                      <PaperAirplaneIcon className="h-3.5 w-3.5" />
+                      {sending === row.id ? 'Sending…' : row.welcomeSentAt ? 'Send again' : 'Send welcome'}
+                    </button>
                     <button
                       onClick={() => remove(row)}
                       disabled={deleting === row.id}
