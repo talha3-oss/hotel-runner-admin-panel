@@ -193,6 +193,21 @@ const TYPE_COLORS: Record<string, string> = {
   CUSTOM:'bg-slate-100 text-slate-700 border-slate-200',
 }
 
+/** The sizes a section is actually drawn at on the site, where they differ
+ *  from the form's own defaults. The hero is the only one: it has always been
+ *  128px, and every section was saved with {60, 300, 18} whether or not
+ *  anybody touched a slider -- so showing 60 in the hero's boxes, and writing
+ *  it back on the next save, would shrink the biggest thing on the homepage.
+ *
+ *  The site reads the same stored triple as "nothing set" for the hero
+ *  (readSectionStyle in Front-end-luxotel/lib/sectionStyle.ts); these numbers
+ *  are the other half of that, and the first real save makes it moot. */
+const BLOCK_WRITTEN_SIZES: Record<string, { headingSize: number; headingWeight: number; bodySize: number }> = {
+  'hotels-hero-banner': { headingSize: 128, headingWeight: 700, bodySize: 48 },
+}
+
+const UNTOUCHED = { headingSize: 60, headingWeight: 300, bodySize: 18 }
+
 const EMPTY_FORM: SectionForm = {
   name:'', sectionKey:'', groupKey:'general', sectionType:'FEATURE', status:'ACTIVE', sortOrder:0,
   badge:'', eyebrow:'', title:'', subtitle:'', description:'',
@@ -226,17 +241,17 @@ const HOMEPAGE_BLOCKS: Record<string, { label: string; where: string; uses: stri
   'hotels-hero-banner': {
     label: 'Hero banner',
     where: 'The full-screen banner at the top of the homepage.',
-    uses: ['badge', 'eyebrow', 'title', 'image', 'video', 'buttonLabel', 'locationPlaceholder'],
+    uses: ['badge', 'eyebrow', 'title', 'image', 'video', 'buttonLabel', 'locationPlaceholder', 'style'],
   },
   'hotels-story-intro': {
     label: 'Story intro',
     where: 'The paragraph under the banner. Its Secondary Title and Description are the heading above the locations carousel — not this section.',
-    uses: ['title', 'description', 'secondary'],
+    uses: ['title', 'description', 'secondary', 'style'],
   },
   'hotels-location-cards': {
     label: 'Locations carousel',
     where: 'The locations carousel. It shows the published hotels whenever there are any; these cards are only used when there are none.',
-    uses: ['cards'],
+    uses: ['cards', 'style'],
   },
   'hotels-dining-feature': {
     label: 'Dining feature',
@@ -246,7 +261,7 @@ const HOMEPAGE_BLOCKS: Record<string, { label: string; where: string; uses: stri
   'hotels-book-direct-offer': {
     label: 'Book Direct strip',
     where: 'The Book Direct band. Its button opens the booking panel, so it has no label or address of its own.',
-    uses: ['title', 'description'],
+    uses: ['title', 'description', 'style'],
   },
   'hotels-business-feature': {
     label: 'Business feature',
@@ -256,12 +271,12 @@ const HOMEPAGE_BLOCKS: Record<string, { label: string; where: string; uses: stri
   'hotels-gift-cards': {
     label: 'Gift cards',
     where: 'The left half of the Gift Cards / Health & Safety pair at the foot of the page.',
-    uses: ['title', 'description', 'button', 'image'],
+    uses: ['title', 'description', 'button', 'image', 'style'],
   },
   'hotels-health-safety': {
     label: 'Health & Safety',
     where: 'The right half of the Gift Cards / Health & Safety pair.',
-    uses: ['title', 'description', 'button', 'image'],
+    uses: ['title', 'description', 'button', 'image', 'style'],
   },
 }
 
@@ -335,9 +350,22 @@ function sectionToForm(section: HomePageSection): SectionForm {
     buttonEnabled: c.buttonEnabled !== false,
     buttonOpensPanel: c.buttonOpensPanel === true,
     cards,
-    headingSize: numOr(style.headingSize, 60),
-    headingWeight: numOr(style.headingWeight, 300),
-    bodySize: numOr(style.bodySize, 18),
+    ...(() => {
+      const written = BLOCK_WRITTEN_SIZES[section.sectionKey]
+      // Nothing stored, or the triple the form once wrote by itself into every
+      // section: show what the site is drawing instead.
+      const untouched =
+        !Object.keys(style).length ||
+        (numOr(style.headingSize, 0) === UNTOUCHED.headingSize &&
+          numOr(style.headingWeight, 0) === UNTOUCHED.headingWeight &&
+          numOr(style.bodySize, 0) === UNTOUCHED.bodySize)
+      const base = written && untouched ? written : UNTOUCHED
+      return {
+        headingSize: untouched ? base.headingSize : numOr(style.headingSize, base.headingSize),
+        headingWeight: untouched ? base.headingWeight : numOr(style.headingWeight, base.headingWeight),
+        bodySize: untouched ? base.bodySize : numOr(style.bodySize, base.bodySize),
+      }
+    })(),
   }
 }
 
@@ -1740,10 +1768,10 @@ export default function HomepagePage() {
                       })()}
                     </Field>
 
-                    {/* Typography. Only the two picture-and-text features read
-                        it; everywhere else the site sets its own sizes, and
-                        offering a slider there was an invitation to move
-                        something that does not move. */}
+                    {/* Typography. Every block with words of its own reads it
+                        now. The carousel's own sizes set the heading above it,
+                        which is written in the Story intro section -- the two
+                        sections share that one heading. */}
                     <div className={`sm:col-span-2 rounded-lg border border-gray-200 bg-gray-50 p-4 ${uses('style', true) ? '' : 'hidden'}`}>
                       <p className="text-sm font-medium text-gray-700">Typography</p>
                       <p className="mt-0.5 text-xs text-gray-500">
@@ -1769,14 +1797,22 @@ export default function HomepagePage() {
                           <label className="block text-xs font-medium text-gray-600 mb-1">
                             Body size — {form.bodySize}px
                           </label>
-                          <input type="range" min={12} max={32} step={1} className="w-full"
+                          <input type="range" min={12} max={60} step={1} className="w-full"
                             value={form.bodySize}
                             onChange={e => sf({ bodySize: Number(e.target.value) })} />
                         </div>
                       </div>
-                      <p className="mt-3 text-gray-900" style={{ fontSize: form.headingSize, fontWeight: form.headingWeight, lineHeight: 1.1 }}>
+                      <p
+                        className="mt-3 break-words text-gray-900"
+                        style={{ fontSize: Math.min(form.headingSize, 72), fontWeight: form.headingWeight, lineHeight: 1.1 }}
+                      >
                         {form.title || 'Heading preview'}
                       </p>
+                      {form.headingSize > 72 && (
+                        <p className="mt-1 text-xs text-gray-400">
+                          Shown here at 72px so it fits this box; the page draws it at {form.headingSize}px.
+                        </p>
+                      )}
                       <p className="mt-1 text-gray-600" style={{ fontSize: form.bodySize }}>
                         {form.description ? form.description.slice(0, 90) : 'Body text preview'}
                       </p>
