@@ -385,6 +385,11 @@ export interface Hotel {
   /** This property's Google or TripAdvisor review page, for the thank-you
    *  email's button. Null leaves the button out. */
   reviewUrl?: string | null
+  /** This property's own line in the emails about it, and whether it is sent.
+   *  Drawn wherever an admin has put the "Special instruction" section in
+   *  Settings -> Emails; off or empty means nothing is drawn. */
+  emailInstruction?: string | null
+  emailInstructionOn?: boolean
   locationId: string
   location: string
   country: string

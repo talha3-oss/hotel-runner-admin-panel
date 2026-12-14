@@ -1,6 +1,7 @@
 'use client'
 
 import { ChangeEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import TimezonePicker, { clockNow } from '../../../components/TimezonePicker'
 import ImageField, { ImageListField } from '../../../components/ImageField'
 import {
@@ -47,6 +48,17 @@ import {
 import { SITE_URL } from '../../../lib/siteUrl'
 import SeoFields, { PageSeo, EMPTY_SEO, seoFrom } from '../../../components/SeoFields'
 import { useConfirm } from '../../../components/ConfirmProvider'
+
+// TipTap is ~100 KB and only one field in a modal needs it, so it is fetched
+// when that field is on screen rather than on the way to this page.
+const RichTextEditor = dynamic(() => import('../../../components/RichTextEditor'), {
+  ssr: false,
+  loading: () => (
+    <div className="rounded-lg border border-gray-300 bg-gray-50 px-3 py-6 text-center text-sm text-gray-400">
+      Loading editor…
+    </div>
+  ),
+})
 
 type NearbyPlace = { name: string; distance: string }
 
@@ -141,6 +153,8 @@ type HotelForm = {
   checkOutTime: string
   timezone: string
   reviewUrl: string
+  emailInstructionOn: boolean
+  emailInstruction: string
 }
 
 /** Mirrors the backend's rule so the preview under the field is the address
@@ -222,6 +236,8 @@ const EMPTY_HOTEL: HotelForm = {
   checkOutTime: '12:00',
   timezone: 'Asia/Amman',
   reviewUrl: '',
+  emailInstructionOn: false,
+  emailInstruction: '',
 }
 
 const parseCsv = (value: string) =>
@@ -498,6 +514,8 @@ export default function HotelsPage() {
       checkOutTime: hotel.checkOutTime || '12:00',
       timezone: hotel.timezone || 'Asia/Amman',
       reviewUrl: hotel.reviewUrl ?? '',
+      emailInstructionOn: hotel.emailInstructionOn === true,
+      emailInstruction: hotel.emailInstruction ?? '',
     })
     setNewAmenity('')
     setFormError('')
@@ -650,6 +668,10 @@ export default function HotelsPage() {
         // Null, not "": the thank-you email leaves its button out entirely
         // when there is no page to send anybody to.
         reviewUrl: hotelForm.reviewUrl.trim() || null,
+        // Kept even when the switch is off: turning it off should not throw
+        // away what was written, so it can be turned back on.
+        emailInstructionOn: hotelForm.emailInstructionOn,
+        emailInstruction: hotelForm.emailInstruction.trim() || null,
       }
 
       const result = hotelForm.id
@@ -1330,6 +1352,51 @@ export default function HotelsPage() {
                     after a stay links to it. Leave it empty and that email simply carries no
                     review button &mdash; better than one that goes nowhere.
                   </p>
+                </div>
+
+                {/* ── This property's own line in its emails ──
+                    The words are the hotel's; where they appear is the
+                    email's. Settings -> Emails is where an admin adds the
+                    "Special instruction" section to whichever emails should
+                    carry it, and this is what it draws there. */}
+                <div className="col-span-2 rounded-lg border border-gray-200 bg-gray-50/60 p-4">
+                  <label className="flex items-center gap-3 cursor-pointer select-none">
+                    <div
+                      onClick={() => setHotelForm((prev) => ({ ...prev, emailInstructionOn: !prev.emailInstructionOn }))}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${hotelForm.emailInstructionOn ? 'bg-primary-600' : 'bg-gray-300'}`}
+                    >
+                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${hotelForm.emailInstructionOn ? 'translate-x-6' : 'translate-x-1'}`} />
+                    </div>
+                    <span className="text-sm font-medium text-gray-700">
+                      Send a special instruction in this property&apos;s emails
+                    </span>
+                  </label>
+                  <p className="text-xs text-gray-400 mt-1 ml-14">
+                    {hotelForm.emailInstructionOn
+                      ? 'On. What you write below is added to the emails about bookings at this property.'
+                      : 'Off. Nothing extra is added to this property\u2019s emails, and what is written below is kept for when you switch it back on.'}
+                  </p>
+
+                  {hotelForm.emailInstructionOn && (
+                    <div className="mt-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        What this property needs said
+                      </label>
+                      <RichTextEditor
+                        value={hotelForm.emailInstruction}
+                        onChange={(html) => setHotelForm((prev) => ({ ...prev, emailInstruction: html }))}
+                        minHeight={110}
+                        simple
+                      />
+                      <p className="text-xs text-gray-400 mt-1">
+                        It appears in an email only where the <strong>Special instruction</strong> section has
+                        been added to that email, in Settings &rarr; Emails. Add it to
+                        &ldquo;Before the stay &mdash; offers&rdquo; and only that email carries it; add it to the
+                        confirmation as well and both do. Other properties are unaffected &mdash; each one
+                        sends its own, or none.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* ── Contact ── */}

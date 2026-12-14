@@ -520,7 +520,11 @@ export default function EmailDesigner() {
   }
 
   const add = (type: string) => {
-    setBlocks([...blocks, { type, on: true }])
+    // A section that arrives with nothing in it reads as broken. Only the one
+    // whose body is not written here needs a starting line; the rest are
+    // empty boxes the admin is about to fill in anyway.
+    const seed = type === 'hotelInstruction' ? { heading: 'Please note' } : {}
+    setBlocks([...blocks, { type, on: true, ...seed }])
     setExpanded(blocks.length)
   }
 
@@ -803,6 +807,19 @@ export default function EmailDesigner() {
                           )}
                         </div>
                       ))}
+
+                      {/* Where its words come from. Worth saying here: the
+                          section has a heading box and no text box, and
+                          without this that reads as a field that is missing
+                          rather than one that is somewhere else. */}
+                      {b.type === 'hotelInstruction' && (
+                        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                          The writing under this heading comes from each hotel, not from here —
+                          Hotels → edit a hotel → <strong>Send a special instruction</strong>. A hotel with it
+                          switched off, or with nothing written, draws nothing here, so this email is safe to
+                          send to guests of every property.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
