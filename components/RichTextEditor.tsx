@@ -8,6 +8,7 @@ import Underline from '@tiptap/extension-underline'
 import TextAlign from '@tiptap/extension-text-align'
 import TextStyle from '@tiptap/extension-text-style'
 import { Mark, mergeAttributes } from '@tiptap/core'
+import { LOOKS_LIKE_HTML, decodeEscapedHtml } from '../lib/richText'
 
 // Tiptap is the editor here: MIT licensed, so nothing to pay for or register,
 // and it is a React component rather than a jQuery plugin bolted onto a
@@ -282,40 +283,6 @@ export default function RichTextEditor({
       )}
     </div>
   )
-}
-
-const LOOKS_LIKE_HTML = /<[a-z][\s\S]*>/i
-
-/** Markup that was written out as characters instead of tags, possibly more
- *  than once.
- *
- *  A value stored as `&lt;p>Hello&lt;/p>` does not match the test below, so it
- *  was treated as plain typing and escaped again on the way in -- and Tiptap
- *  then handed that back on the way out. Every save buried the page one layer
- *  deeper, which is why it worsened on something as small as pressing space.
- *
- *  Decoding is only kept when it turns the value into real markup, so a
- *  sentence with a stray `&lt;` in it is left exactly as typed. */
-function decodeEscapedHtml(value: string) {
-  if (LOOKS_LIKE_HTML.test(value)) return value
-
-  let out = value
-  // Five is far past anything real: each save added one layer, and the pages
-  // that broke carry two.
-  for (let i = 0; i < 5; i += 1) {
-    const next = out
-      .replace(/&lt;/gi, '<')
-      .replace(/&gt;/gi, '>')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#0*39;/gi, "'")
-      // Last, so &amp;lt; becomes &lt; on this pass and < on the next.
-      .replace(/&amp;/gi, '&')
-    if (next === out) break
-    out = next
-    if (LOOKS_LIKE_HTML.test(out)) return out
-  }
-
-  return value
 }
 
 /** Everything written before this editor existed is plain text with line

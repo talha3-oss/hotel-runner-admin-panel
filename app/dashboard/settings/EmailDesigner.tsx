@@ -28,6 +28,7 @@ const RichTextEditor = dynamic(() => import('../../../components/RichTextEditor'
   ),
 })
 import { useConfirm } from '../../../components/ConfirmProvider'
+import { decodeEscapedHtml } from '../../../lib/richText'
 
 // The emails the site sends, as the admin arranges them.
 //
@@ -52,6 +53,20 @@ const LONG_FIELDS = new Set([
   'text',
   'newText', 'changedText', 'cancelledText', 'checkedInText', 'checkedOutText',
 ])
+
+/** Markup that was saved written out as characters instead of tags comes
+ *  back as markup here, so what is previewed and what is saved next are the
+ *  tags themselves. Without it, a field nobody opens keeps its escaped form
+ *  through every save -- the editor only repairs the one being typed in. */
+function decodeBlocks(blocks: EmailBlock[]): EmailBlock[] {
+  return blocks.map((b) => {
+    const out: Record<string, unknown> = { ...b }
+    LONG_FIELDS.forEach((field) => {
+      if (typeof out[field] === 'string') out[field] = decodeEscapedHtml(out[field] as string)
+    })
+    return out as unknown as EmailBlock
+  })
+}
 
 /** Fields that are a picture: uploaded or chosen from the gallery, rather
  *  than an address typed by hand. What is stored is a full web address --
@@ -493,7 +508,7 @@ export default function EmailDesigner() {
     setOpen(email.kind)
     setSubject(email.subject)
     // Copied, not referenced: editing must not change the list behind it.
-    setBlocks(email.blocks.map((b) => ({ ...b })))
+    setBlocks(decodeBlocks(email.blocks))
     setExpanded(null)
     setNote('')
   }
@@ -563,7 +578,7 @@ export default function EmailDesigner() {
       if (result.success) {
         const fresh = await fetchEmailTemplates(token)
         const got = (fresh.emails || []).find((e) => e.kind === current.kind)
-        if (got) { setEmails(fresh.emails || []); setSubject(got.subject); setBlocks(got.blocks.map((b) => ({ ...b }))) }
+        if (got) { setEmails(fresh.emails || []); setSubject(got.subject); setBlocks(decodeBlocks(got.blocks)) }
       }
     } finally {
       setSaving(false)
