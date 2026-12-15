@@ -74,6 +74,19 @@ function decodeBlocks(blocks: EmailBlock[]): EmailBlock[] {
  *  what "/uploads/..." means. */
 const PICTURE_FIELDS = new Set(['logo'])
 
+/** The fields that are a number on a slider rather than words in a box.
+ *  `fallback` is the size the email is drawn at when nothing has been set --
+ *  it is the server's figure, repeated here so the slider starts where the
+ *  picture already is instead of jumping the first time it is touched. The
+ *  range is NUMBER_FIELDS in the backend's emailTemplate.service, and the
+ *  two have to agree: a figure outside it is brought back inside on save. */
+const NUMBER_FIELDS: Record<string, { min: number; max: number; step: number; fallback: number; hint: string }> = {
+  logoHeight: {
+    min: 16, max: 160, step: 2, fallback: 44,
+    hint: 'How tall the logo is printed at the top of the email. The width follows the picture\u2019s own shape.',
+  },
+}
+
 const FIELD_LABEL: Record<string, string> = {
   title: 'Title',
   subtitle: 'Line under the title',
@@ -81,6 +94,7 @@ const FIELD_LABEL: Record<string, string> = {
   heading: 'Heading',
   image: 'Picture (full address)',
   logo: 'Logo picture',
+  logoHeight: 'Logo size',
   label: 'Button label',
   url: 'Where it goes',
   // The hotel's notice is one email with three occasions, so it carries
@@ -523,7 +537,7 @@ export default function EmailDesigner() {
     setExpanded(expanded === index ? to : expanded)
   }
 
-  const setField = (index: number, field: string, value: string) =>
+  const setField = (index: number, field: string, value: string | number) =>
     setBlocks(blocks.map((b, i) => (i === index ? { ...b, [field]: value } : b)))
 
   const toggle = (index: number) =>
@@ -793,12 +807,50 @@ export default function EmailDesigner() {
 
                   {isOpen && writable && (
                     <div className="space-y-3 border-t border-gray-100 px-3 py-3">
-                      {(spec?.fields || []).map((field) => (
+                      {(spec?.fields || []).map((field) => {
+                        // A size with nothing to size. The slider appears the
+                        // moment a picture is chosen, and until then there is
+                        // a title being printed as text instead.
+                        if (field === 'logoHeight' && !b.logo) return null
+                        const num = NUMBER_FIELDS[field]
+                        return (
                         <div key={field}>
                           <label className="mb-1 block text-xs font-medium text-gray-600">
                             {FIELD_LABEL[field] || field}
+                            {num && (
+                              <span className="ml-1 font-mono font-normal text-gray-400">
+                                {Number(b[field as keyof EmailBlock]) || num.fallback}px
+                              </span>
+                            )}
                           </label>
-                          {PICTURE_FIELDS.has(field) ? (
+                          {num ? (
+                            <>
+                              <div className="flex items-center gap-3">
+                                <input
+                                  type="range"
+                                  min={num.min}
+                                  max={num.max}
+                                  step={num.step}
+                                  value={Number(b[field as keyof EmailBlock]) || num.fallback}
+                                  onChange={(e) => setField(i, field, Number(e.target.value))}
+                                  className="h-1.5 flex-1 cursor-pointer accent-primary-600"
+                                />
+                                {/* Back to the size the email was drawn at
+                                    before anybody moved this, which is a
+                                    delete rather than a figure: an email that
+                                    has never been set keeps following the
+                                    server's own default. */}
+                                <button
+                                  type="button"
+                                  onClick={() => setField(i, field, '')}
+                                  className="shrink-0 rounded border border-gray-300 px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-50"
+                                >
+                                  Default
+                                </button>
+                              </div>
+                              <p className="mt-1 text-xs text-gray-400">{num.hint}</p>
+                            </>
+                          ) : PICTURE_FIELDS.has(field) ? (
                             <ImageField
                               value={b[field as keyof EmailBlock] as string || ''}
                               onChange={(url) => setField(i, field, url ? getApiAssetUrl(url) : '')}
@@ -821,7 +873,8 @@ export default function EmailDesigner() {
                             />
                           )}
                         </div>
-                      ))}
+                        )
+                      })}
 
                       {/* Where its words come from. Worth saying here: the
                           section has a heading box and no text box, and

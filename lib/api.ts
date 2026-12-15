@@ -1602,6 +1602,10 @@ export interface EmailBlock {
    *  which becomes its alt text. A full web address: the email is read
    *  somewhere else entirely and cannot resolve a path of ours. */
   logo?: string
+  /** How tall that picture is drawn, in pixels. Unset means the size the
+   *  email was always drawn at, which is the server's and differs between
+   *  the invoice layout and the plainer one. */
+  logoHeight?: number
   text?: string
   heading?: string
   image?: string
