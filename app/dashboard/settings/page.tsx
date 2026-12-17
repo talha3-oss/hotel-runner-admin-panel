@@ -18,6 +18,8 @@ import {
   fetchCancellationPolicy, saveCancellationPolicy, DEFAULT_CANCELLATION_POLICY, CancellationPolicy,
   fetchPassportRetention, savePassportRetention, runPassportPurge,
   DEFAULT_PASSPORT_RETENTION, PassportRetention,
+  fetchPayLater, savePayLater, runPayLaterPurge,
+  DEFAULT_PAY_LATER, PayLaterSettings,
   fetchRateCompare, saveRateCompare, DEFAULT_RATE_COMPARE, RateCompare,
   fetchSeoSettings, saveSeoSettings, fetchSitemapStatus, submitIndexNow,
   DEFAULT_SEO_SETTINGS, SeoSettings,
@@ -984,6 +986,84 @@ export default function SettingsPage() {
       .catch(() => {})
       .finally(() => setPartnerApiLoading(false))
   }, [activeTab])
+
+  // ── Pay Later ──────────────────────────────────────────────────────────
+  //
+  // Its own settings, its own endpoints: none of this is the bank's. The
+  // guest leaves a card on the booking page's own form, the booking is
+  // confirmed with nothing charged, and this desk takes the payment on its
+  // own terminal afterwards.
+  //
+  // The day count is the safety of the whole feature. A card number is the
+  // one thing in this system that can be spent, and the only real protection
+  // is not keeping it -- so it is deleted this many days after check-out,
+  // whether or not Pay Later is still switched on.
+  const [payLater, setPayLater] = useState<PayLaterSettings>(DEFAULT_PAY_LATER)
+  const [payLaterRange, setPayLaterRange] = useState({ min: 1, max: 365 })
+  const [payLaterLoaded, setPayLaterLoaded] = useState(false)
+  const [payLaterSaving, setPayLaterSaving] = useState(false)
+  const [payLaterRunning, setPayLaterRunning] = useState(false)
+  const [payLaterMsg, setPayLaterMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  useEffect(() => {
+    if (activeTab !== 'payments' || payLaterLoaded) return
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    fetchPayLater(token)
+      .then(r => {
+        if (r.success && r.payLater) setPayLater(r.payLater)
+        if (r.minDays && r.maxDays) setPayLaterRange({ min: r.minDays, max: r.maxDays })
+        setPayLaterLoaded(true)
+      })
+      .catch(() => {})
+  }, [activeTab, payLaterLoaded])
+
+  const handlePayLaterSave = async (next: PayLaterSettings) => {
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    setPayLaterSaving(true)
+    try {
+      const r = await savePayLater(token, next)
+      if (r.success) {
+        // What came back, not what was typed: a day count outside what the
+        // code allows is brought into range on the way in.
+        if (r.payLater) setPayLater(r.payLater)
+        setPayLaterMsg({
+          ok: true,
+          text: r.payLater?.on
+            ? `Saved. Guests may book and pay later, and a card is deleted ${r.payLater.days} day${r.payLater.days === 1 ? '' : 's'} after check-out.`
+            : 'Saved. Pay later is no longer offered. Cards already left are still deleted on the same schedule.',
+        })
+      } else {
+        setPayLaterMsg({ ok: false, text: r.message || 'Could not save.' })
+      }
+    } catch {
+      setPayLaterMsg({ ok: false, text: 'Could not reach the server.' })
+    } finally {
+      setPayLaterSaving(false)
+    }
+  }
+
+  const handlePayLaterRun = async () => {
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    const ok = await askConfirm({
+      title: 'Delete the cards that are due now?',
+      lines: ['Every card left on a booking whose stay ended longer ago than the number of days above is deleted.'],
+      warning: 'This cannot be undone. A card that is deleted cannot be charged.',
+      confirmLabel: 'Delete them',
+    })
+    if (!ok) return
+    setPayLaterRunning(true)
+    try {
+      const r = await runPayLaterPurge(token)
+      setPayLaterMsg({ ok: r.success, text: r.message || 'Done.' })
+    } catch {
+      setPayLaterMsg({ ok: false, text: 'Could not reach the server.' })
+    } finally {
+      setPayLaterRunning(false)
+    }
+  }
 
   useEffect(() => {
     if (activeTab !== 'payments') return
@@ -3524,6 +3604,89 @@ export default function SettingsPage() {
                           switched back off. Nothing already booked is touched: a hold that is
                           already on a card stays where it is.
                         </span>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* ── Pay later ──
+                      Not the bank's: no session, no hold, no gateway. The
+                      guest types a card into the booking page's own form,
+                      the booking is confirmed with nothing charged, and this
+                      desk takes the payment on its own terminal. It saves on
+                      its own endpoints, which is why it has a Save of its
+                      own rather than riding on the one at the bottom. */}
+                  <div className="rounded-xl border border-gray-200 p-4">
+                    <div className="flex items-start gap-3">
+                      <Toggle
+                        checked={payLater.on}
+                        onChange={v => { setPayLater(p => ({ ...p, on: v })); void handlePayLaterSave({ ...payLater, on: v }) }}
+                        label="Offer Pay later on the website"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-gray-700">
+                          Offer Pay later on the website
+                        </span>
+                        <span className="mt-0.5 block text-xs text-gray-400">
+                          A third choice beside Pay Now and Pay at Hotel. The guest leaves a card
+                          number and its expiry date on our own form, the booking is confirmed
+                          immediately and <strong>nothing is charged</strong> &mdash; the payment stays
+                          Pending until this desk takes it. The card is on the booking&rsquo;s own page
+                          under <strong>Bookings &rarr; the booking</strong>. Switched off, the choice
+                          is gone from the booking page and the server refuses it too, so a page left
+                          open since before the change cannot still use it.
+                        </span>
+
+                        <span className="mt-3 block rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                          A card number is the one thing here that can be spent. It is kept
+                          encrypted, the security code is <strong>never</strong> asked for or stored,
+                          and it is deleted on the schedule below &mdash; which is what actually
+                          protects it. Charge it promptly and press <strong>Remove card</strong> on
+                          the booking when you have.
+                        </span>
+
+                        <span className="mt-3 flex flex-wrap items-end gap-3">
+                          <span className="block">
+                            <span className="mb-1 block text-xs font-medium text-gray-600">
+                              Delete the card this many days after check-out
+                            </span>
+                            <input
+                              type="number"
+                              min={payLaterRange.min}
+                              max={payLaterRange.max}
+                              value={payLater.days}
+                              onChange={e => setPayLater(p => ({ ...p, days: Number(e.target.value) }))}
+                              className="w-28 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                            />
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handlePayLaterSave(payLater)}
+                            disabled={payLaterSaving}
+                            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+                          >
+                            {payLaterSaving ? 'Saving…' : 'Save'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handlePayLaterRun}
+                            disabled={payLaterRunning}
+                            className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                          >
+                            {payLaterRunning ? 'Deleting…' : 'Delete due cards now'}
+                          </button>
+                        </span>
+                        {/* Cards are deleted whether or not the choice is
+                            still being offered -- switching it off must not
+                            strand the cards of bookings already taken on it. */}
+                        <span className="mt-2 block text-xs text-gray-400">
+                          The sweep runs every hour and deletes cards on this schedule even when Pay
+                          later is switched off.
+                        </span>
+                        {payLaterMsg && (
+                          <span className={`mt-2 block text-xs ${payLaterMsg.ok ? 'text-green-600' : 'text-red-600'}`}>
+                            {payLaterMsg.text}
+                          </span>
+                        )}
                       </span>
                     </div>
                   </div>

@@ -1001,6 +1001,109 @@ export async function runPassportPurge(token: string): Promise<PassportPurgeResu
   return res.json()
 }
 
+// ── Pay Later ─────────────────────────────────────────────────────────────
+//
+// The third way to pay: the guest leaves a card on the booking page's own
+// form, the booking is confirmed with nothing charged, and this property's
+// reservations desk takes the payment themselves on their own terminal.
+//
+// Two settings, and the second matters more than it looks. The card number
+// is the only thing in this system that can be spent, so how long it is kept
+// after the stay is the whole of its safety: encryption protects a copy that
+// has left the server and nothing else.
+export interface PayLaterSettings { on: boolean; days: number }
+
+export interface PayLaterSettingsResult {
+  success: boolean
+  message?: string
+  payLater?: PayLaterSettings
+  defaults?: PayLaterSettings
+  minDays?: number
+  maxDays?: number
+}
+
+export interface PayLaterPurgeResult {
+  success: boolean
+  message?: string
+  days?: number
+  cutoff?: string
+  bookings?: number
+}
+
+// Off, because offering a way of booking that takes no money is a decision
+// somebody makes, not something a deploy begins doing.
+export const DEFAULT_PAY_LATER: PayLaterSettings = { on: false, days: 7 }
+
+export async function fetchPayLater(token: string): Promise<PayLaterSettingsResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/pay-later`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json()
+}
+
+export async function savePayLater(token: string, payLater: PayLaterSettings): Promise<PayLaterSettingsResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/pay-later`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ payLater }),
+  })
+  return res.json()
+}
+
+/** Deletes the cards that are already due, now, instead of waiting for the
+ *  hourly sweep. */
+export async function runPayLaterPurge(token: string): Promise<PayLaterPurgeResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/pay-later/run`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  return res.json()
+}
+
+/** The card the guest left, as the desk sees it. `number` is the whole of it
+ *  and is only ever sent to this panel -- the guest's own page gets four
+ *  digits. Null once it has been deleted. */
+export interface PayLaterCard {
+  brand: string
+  last4: string
+  masked: string
+  expiry: string | null
+  number: string | null
+  addedAt?: string | null
+  removed: boolean
+  removedAt?: string | null
+  /** The number is there and this server cannot read it back -- a changed
+   *  encryption key, or a row from another installation. */
+  unreadable?: boolean
+}
+
+/** The desk recording that it has taken the money itself -- on its own
+ *  terminal, for a booking that never went through the gateway.
+ *
+ *  Only the status and the moment it was said are written. Nothing here
+ *  pretends a bank reported anything, and the server refuses this outright
+ *  for a booking that does carry a gateway payment: that status is the
+ *  bank's answer and must not be typed over. */
+export async function markBookingPaid(token: string, bookingId: string, paid = true): Promise<{ success: boolean; message?: string; booking?: BookingRecord }> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/bookings/${encodeURIComponent(bookingId)}/paid`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ paid }),
+  })
+  return res.json()
+}
+
+/** Takes the card off a booking, which is what the desk presses the moment
+ *  they have charged it. Everything else about it stays. */
+export async function removePayLaterCard(token: string, bookingId: string): Promise<{ success: boolean; message?: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/bookings/${encodeURIComponent(bookingId)}/card`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  return res.json()
+}
+
 // ── The travel sites named in the booking page's savings banner ───────────
 //
 // Only their names and logos are settings. The price shown under each one is
@@ -1400,8 +1503,13 @@ export interface BookingRecord {
   subtotal: number
   discount: number
   total: number
+  /** "now", "hotel" or "later". Only "now" means the money is in. */
   paymentMethod: string
   paymentStatus: string
+  /** The card left on a Pay Later booking, with its number, for the desk
+   *  that has to charge it. Only on the single-booking view -- a list of
+   *  fifty does not carry card numbers. Null on every other booking. */
+  payLaterCard?: PayLaterCard | null
   /** What the bank did, for bookings taken by card. All null on a booking
    *  written before the gateway existed, or taken at the desk.
    *
@@ -1762,7 +1870,7 @@ export interface ManualBooking extends BookingChange {
   hotelName: string
   rooms: { id: string }[]
   nights: number
-  paymentMethod: 'hotel' | 'now'
+  paymentMethod: 'hotel' | 'now' | 'later'
   sendEmail?: boolean
 }
 

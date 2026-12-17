@@ -16,6 +16,7 @@ import { BedDouble, UtensilsCrossed, User, PersonStanding, Baby, Pencil, AlertTr
 import {
   fetchAdminBooking, updateBookingStatus, fetchAdminRooms, fetchAdminRoomTypes,
   previewBookingChange, applyBookingChange, fetchHotels, openPassport,
+  removePayLaterCard, markBookingPaid,
   BookingRecord, BookingChange, BookingChangeQuote, Hotel,
 } from '../../../../lib/api'
 import { formatMoney } from '../../../../lib/currency'
@@ -179,6 +180,61 @@ export default function BookingPage() {
   // Why a guest's document would not open. Rare, and only ever "it is not
   // there any more" -- but a button that does nothing is a support call.
   const [passportProblem, setPassportProblem] = useState('')
+
+  // The Pay Later card: whether its number is on screen, and the press that
+  // deletes it. Hidden until somebody asks for it -- a booking page is open
+  // at a desk other people walk past, and there is no reason for a card
+  // number to be sitting on it while somebody reads the guest's dates.
+  const [cardShown, setCardShown] = useState(false)
+  const [cardRemoving, setCardRemoving] = useState(false)
+  const [cardCopied, setCardCopied] = useState(false)
+
+  // The desk saying it has taken the money on its own terminal. Only shown
+  // where that is the only way it could have happened: a booking with no
+  // gateway payment behind it. A card payment's status is the bank's
+  // answer, and the server refuses to let it be typed over.
+  const [payMarking, setPayMarking] = useState(false)
+  const markPaid = async (paid: boolean) => {
+    if (!booking) return
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    setPayMarking(true)
+    try {
+      const res = await markBookingPaid(token, booking.id, paid)
+      if (res.success && res.booking) {
+        // The card is not on the answer -- that is a query of its own on
+        // the server -- so it is carried across rather than dropped.
+        setBooking({ ...res.booking, payLaterCard: booking.payLaterCard })
+      }
+    } finally {
+      setPayMarking(false)
+    }
+  }
+
+  const removeCard = async () => {
+    if (!booking) return
+    if (!window.confirm(
+      'Delete this card?\n\nThe number is gone for good and cannot be charged afterwards. '
+      + 'Everything else about the card — the brand, the last four digits and the expiry — stays on the booking.'
+    )) return
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    setCardRemoving(true)
+    try {
+      const res = await removePayLaterCard(token, booking.id)
+      if (res.success) {
+        setCardShown(false)
+        setBooking({
+          ...booking,
+          payLaterCard: booking.payLaterCard
+            ? { ...booking.payLaterCard, number: null, removed: true, removedAt: new Date().toISOString() }
+            : null,
+        })
+      }
+    } finally {
+      setCardRemoving(false)
+    }
+  }
 
   // One line per adult: who has sent a document and who has not. An older
   // server does not send this at all, which reads as nothing to show.
@@ -969,10 +1025,127 @@ export default function BookingPage() {
                 <span>Total</span><span>{fmt(booking.total)}</span>
               </div>
               <p className="pt-1 text-xs text-gray-400">
-                {booking.paymentMethod === 'hotel' ? 'Pay at hotel' : 'Paid online'} · {booking.paymentStatus}
+                {booking.paymentMethod === 'hotel' ? 'Pay at hotel'
+                  : booking.paymentMethod === 'later' ? 'Pay later — card held'
+                  : 'Paid online'} · {booking.paymentStatus}
               </p>
+
+              {/* Only where the money cannot have been taken by the
+                  gateway. A Pay Later booking is the ordinary case: the
+                  desk charges the card on its own terminal and nothing
+                  tells this server, so somebody has to. */}
+              {!booking.paymentRef && booking.paymentMethod !== 'now' && (
+                <div className="pt-2">
+                  {booking.paymentStatus === 'PAID' ? (
+                    <button
+                      type="button"
+                      onClick={() => markPaid(false)}
+                      disabled={payMarking}
+                      className="rounded-md border border-gray-300 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      {payMarking ? 'Saving…' : 'Mark as unpaid'}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => markPaid(true)}
+                        disabled={payMarking}
+                        className="rounded-md bg-primary-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+                      >
+                        {payMarking ? 'Saving…' : 'Mark as paid'}
+                      </button>
+                      <p className="mt-1.5 text-xs text-gray-400">
+                        Press this once you have taken the money. It is what keeps the night audit
+                        from cancelling the booking as an unpaid no-show.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
             </dl>
           </Section>
+
+          {/* ── The card the guest left ──
+              Only on a Pay Later booking, and this is the only screen in the
+              whole project where a card number is shown at all. Three things
+              about it are deliberate:
+
+              it is hidden until somebody presses Show, because this page is
+              open at a desk other people walk past; Remove is right beside
+              it, because the moment the payment has been taken the number
+              should go; and the page says when it will go on its own, so
+              nobody is surprised by a booking whose card has vanished. */}
+          {booking.payLaterCard && (
+            <Section title="Card held for this booking">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <span className="font-mono text-sm text-gray-900">
+                    {cardShown && booking.payLaterCard.number
+                      ? booking.payLaterCard.number.replace(/(.{4})/g, '$1 ').trim()
+                      : booking.payLaterCard.masked}
+                  </span>
+                  <span className="text-xs text-gray-500">
+                    {booking.payLaterCard.brand}
+                    {booking.payLaterCard.expiry ? ` · expires ${booking.payLaterCard.expiry}` : ''}
+                  </span>
+                </div>
+
+                {booking.payLaterCard.removed ? (
+                  <p className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-500">
+                    The number has been deleted{booking.payLaterCard.removedAt
+                      ? ` (${fmtDate(booking.payLaterCard.removedAt)})`
+                      : ''}. If this booking is still unpaid, ask the guest for the card again.
+                  </p>
+                ) : booking.payLaterCard.unreadable ? (
+                  <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+                    This card cannot be read back on this server. Nothing is wrong with the booking,
+                    but the number is not recoverable — ask the guest for it.
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCardShown((v) => !v)}
+                        className="rounded-md border border-gray-300 px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50"
+                      >
+                        {cardShown ? 'Hide number' : 'Show number'}
+                      </button>
+                      {cardShown && booking.payLaterCard.number && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(booking.payLaterCard?.number || '')
+                            setCardCopied(true)
+                            setTimeout(() => setCardCopied(false), 2000)
+                          }}
+                          className="rounded-md border border-gray-300 px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50"
+                        >
+                          {cardCopied ? 'Copied' : 'Copy'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={removeCard}
+                        disabled={cardRemoving}
+                        className="rounded-md border border-red-200 px-3 py-1.5 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        {cardRemoving ? 'Deleting…' : 'Remove card'}
+                      </button>
+                    </div>
+                    <p className="text-xs text-gray-400">
+                      Charge it on your own terminal, then press <strong>Remove card</strong>. The
+                      security code was never asked for — card rules forbid storing one — so a
+                      terminal that insists on it needs the guest on the telephone. The number is
+                      deleted on its own a set number of days after check-out
+                      (Settings &rarr; Payments).
+                    </p>
+                  </>
+                )}
+              </div>
+            </Section>
+          )}
         </div>
 
         {/* ── Right: the rooms and everything about them ── */}
