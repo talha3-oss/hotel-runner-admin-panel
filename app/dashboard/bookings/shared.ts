@@ -69,6 +69,8 @@ export const RT_LABELS: Record<string, string> = {
   PENDING: 'Pending',
   FAILED: 'Failed',
   SKIPPED: 'Not connected',
+  // A Pay Later booking, deliberately not sent until the money is in.
+  HELD: 'Held — unpaid',
 }
 
 export const RT_COLORS: Record<string, string> = {
@@ -76,6 +78,7 @@ export const RT_COLORS: Record<string, string> = {
   PENDING: 'bg-amber-100 text-amber-700',
   FAILED: 'bg-red-100 text-red-700',
   SKIPPED: 'bg-gray-100 text-gray-500',
+  HELD: 'bg-sky-100 text-sky-700',
 }
 
 export const RT_HINTS: Record<string, string> = {
@@ -83,6 +86,7 @@ export const RT_HINTS: Record<string, string> = {
   PENDING: 'Not delivered yet — it is retried automatically every few minutes.',
   FAILED: 'RateTiger refused it. Retrying will not help; see the reason.',
   SKIPPED: 'This property has no RateTiger hotel code, so nothing is sent.',
+  HELD: 'Pay later — nothing is sent until the payment has been taken. Nothing retries this on its own.',
 }
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'

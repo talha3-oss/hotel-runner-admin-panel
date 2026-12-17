@@ -1281,6 +1281,23 @@ export default function BookingPage() {
                 </div>
               )}
 
+              {/* Held back on purpose, and the two states of it read
+                  differently: before the money is in, sending this would put
+                  an unpaid room out of sale on every channel RateTiger feeds;
+                  after it, the only thing left to do is send it, and nothing
+                  will do that on its own. */}
+              {booking.rateTigerStatus === 'HELD' && (
+                <p className={`mt-2 rounded-md border px-3 py-2 text-xs ${
+                  booking.paymentStatus === 'PAID'
+                    ? 'border-amber-200 bg-amber-50 text-amber-800'
+                    : 'border-sky-200 bg-sky-50 text-sky-800'
+                }`}>
+                  {booking.paymentStatus === 'PAID'
+                    ? 'The payment has been taken — send this to RateTiger now. Nothing sends it automatically.'
+                    : 'Pay later: this is not sent to RateTiger until you have charged the card. Take the payment, press Mark as paid under the total, then send it here.'}
+                </p>
+              )}
+
               {booking.rateTigerStatus !== 'SKIPPED' && (
                 <div className="mt-3 flex gap-2">
                   <button
