@@ -682,6 +682,15 @@ export interface SiteSettings {
    *  kept. */
   termsUrl: string
   privacyUrl: string
+  /** Hotels that have terms of their own. The booking page looks the stay's
+   *  hotel up here first and falls back to termsUrl. A hotel that is not in
+   *  the list is not an error -- it uses the site-wide link. */
+  termsByHotel: HotelTerms[]
+}
+
+export interface HotelTerms {
+  hotelId: string
+  url: string
 }
 
 export async function fetchSiteSettings(token: string) {

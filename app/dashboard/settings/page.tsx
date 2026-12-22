@@ -23,7 +23,8 @@ import {
   fetchRateCompare, saveRateCompare, DEFAULT_RATE_COMPARE, RateCompare,
   fetchSeoSettings, saveSeoSettings, fetchSitemapStatus, submitIndexNow,
   DEFAULT_SEO_SETTINGS, SeoSettings,
-  SiteSettings,
+  SiteSettings, HotelTerms,
+  fetchHotels, Hotel,
 } from '../../../lib/api'
 import { passwordProblem } from '../../../lib/passwordRule'
 import RateTigerLogs from '@/components/RateTigerLogs'
@@ -882,8 +883,11 @@ export default function SettingsPage() {
   // Site settings — the name, logo and favicon the public site uses.
   const [site, setSite] = useState<SiteSettings>({
     siteName: '', siteTagline: '', logo: '', favicon: '', logoHeight: 56,
-    termsUrl: '', privacyUrl: '',
+    termsUrl: '', privacyUrl: '', termsByHotel: [],
   })
+  // Only to put names beside the ids in the terms list below. Nothing else on
+  // this page needs the hotels.
+  const [siteHotels, setSiteHotels] = useState<Hotel[]>([])
   const [siteSaving, setSiteSaving] = useState(false)
   const [siteUploading, setSiteUploading] = useState<'logo' | 'favicon' | null>(null)
   const [siteMsg, setSiteMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -1294,9 +1298,31 @@ export default function SettingsPage() {
     const token = localStorage.getItem('adminToken')
     if (!token) return
     fetchSiteSettings(token)
-      .then(r => { if (r.success && r.settings) setSite(r.settings) })
+      // termsByHotel defaulted rather than taken as given: a server that
+      // predates it sends nothing, and the list below maps over it.
+      .then(r => {
+        if (r.success && r.settings) {
+          setSite({ ...r.settings, termsByHotel: r.settings.termsByHotel || [] })
+        }
+      })
+      .catch(() => {})
+    fetchHotels(token)
+      .then(r => { if (r.success) setSiteHotels(r.hotels || []) })
       .catch(() => {})
   }, [])
+
+  // One row of the per-hotel terms list.
+  const setHotelTerms = (index: number, patch: Partial<HotelTerms>) =>
+    setSite(p => ({
+      ...p,
+      termsByHotel: (p.termsByHotel || []).map((row, i) => (i === index ? { ...row, ...patch } : row)),
+    }))
+
+  const removeHotelTerms = (index: number) =>
+    setSite(p => ({ ...p, termsByHotel: (p.termsByHotel || []).filter((_, i) => i !== index) }))
+
+  const addHotelTerms = () =>
+    setSite(p => ({ ...p, termsByHotel: [...(p.termsByHotel || []), { hotelId: '', url: '' }] }))
 
   // Which of the two is being chosen from the library, if either.
   const [pickingSite, setPickingSite] = useState<'logo' | 'favicon' | null>(null)
@@ -2133,6 +2159,70 @@ export default function SettingsPage() {
                   Pages are written under Pages. A link the server does not recognise as a
                   path or a web address is ignored and the built-in one kept.
                 </p>
+
+                {/* Terms per hotel. The properties on this site are separate
+                    businesses with terms of their own, so the link beside the
+                    guest's tick has to follow the hotel they are booking
+                    rather than the site. A hotel with no row keeps the
+                    site-wide link above, which is how every hotel behaved
+                    before this list existed. */}
+                <div className="mt-4 border-t border-gray-100 pt-4">
+                  <h4 className="text-sm font-medium text-gray-900">Terms for one hotel</h4>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    On the payment step the guest sees the terms of the hotel they are
+                    booking. Add a row per hotel that has its own; any hotel left out of
+                    the list uses the Terms and Conditions box above.
+                  </p>
+
+                  <div className="mt-3 space-y-2">
+                    {(site.termsByHotel || []).map((row, i) => (
+                      <div key={i} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <select
+                          className={`${inp} sm:w-64`}
+                          value={row.hotelId}
+                          onChange={e => setHotelTerms(i, { hotelId: e.target.value })}
+                        >
+                          <option value="">Choose a hotel…</option>
+                          {siteHotels
+                            // A hotel already on the list is not offered again:
+                            // two rows for one hotel and the answer depends on
+                            // which was read first.
+                            .filter(h => h.id === row.hotelId
+                              || !(site.termsByHotel || []).some(r => r.hotelId === h.id))
+                            .map(h => (
+                              <option key={h.id} value={h.id}>{h.name}</option>
+                            ))}
+                        </select>
+                        <input
+                          className={inp}
+                          value={row.url}
+                          placeholder="/terms-petra-panorama"
+                          onChange={e => setHotelTerms(i, { url: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeHotelTerms(i)}
+                          title="Remove this hotel"
+                          className="inline-flex items-center justify-center rounded-lg border border-gray-200 px-3 py-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <TrashIcon className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={addHotelTerms}
+                    className="mt-3 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    + Add a hotel
+                  </button>
+                  <p className="mt-2 text-xs text-gray-400">
+                    A row with no hotel chosen, or with no address in it, is dropped when
+                    you save — that hotel goes back to the site-wide terms.
+                  </p>
+                </div>
               </div>
 
               {/* Logo */}
