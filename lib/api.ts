@@ -1535,6 +1535,9 @@ export interface BookingRecord {
   /** The guest paying off the rest from their own booking page, when they
    *  have. Kept apart from paymentRef, which is the first payment. */
   balancePaymentRef?: string | null
+  /** What the bank filed that second payment under -- its Merchant
+   *  Reference Number, searchable on their own dashboard. */
+  balanceMerchantRef?: string | null
   balanceAmount?: number | null
   balancePaidAt?: string | null
   /** The card left on a Pay Later booking, with its number, for the desk

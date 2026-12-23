@@ -397,12 +397,46 @@ export default function PaymentsPage() {
                       ['Transaction ID', selected.paymentRef],
                       ...(selected.paymentMerchantRef ? [['Merchant Reference', selected.paymentMerchantRef]] : []),
                       ...(selected.paymentAmount != null
-                        ? [['Charged by bank', `${selected.paymentAmount} ${selected.paymentCurrency || ''}`.trim()]]
+                        ? [[
+                            // Named for the moment it was taken only where
+                            // there was a second payment. On the ordinary
+                            // booking there is one figure and qualifying it
+                            // would just be noise.
+                            selected.balancePaymentRef ? 'Charged at booking' : 'Charged by bank',
+                            `${selected.paymentAmount} ${selected.paymentCurrency || ''}`.trim(),
+                          ]]
                         : []),
                       ...(selected.paymentCardLast4
                         ? [['Card', `${selected.paymentCardBrand || 'Card'} •••• ${selected.paymentCardLast4}`]]
                         : []),
                       ...(selected.paymentApprovalCode ? [['Approval Code', selected.paymentApprovalCode]] : []),
+
+                      // The rest of the bill, where the guest came back and
+                      // settled it. It is a second payment at the bank --
+                      // its own transaction, its own merchant reference --
+                      // and leaving it off this panel is what made a 180
+                      // booking read "Charged by bank 90".
+                      ...(selected.balancePaymentRef
+                        ? ([
+                            ['Balance Transaction ID', selected.balancePaymentRef],
+                            ...(selected.balanceMerchantRef
+                              ? [['Balance Merchant Reference', selected.balanceMerchantRef]]
+                              : []),
+                            ...(selected.balanceAmount != null
+                              ? [[
+                                  'Balance paid',
+                                  `${selected.balanceAmount} ${selected.paymentCurrency || ''}`.trim()
+                                    + (selected.balancePaidAt ? ` on ${fmtDate(selected.balancePaidAt)}` : ''),
+                                ]]
+                              : []),
+                            ...(selected.paymentAmount != null && selected.balanceAmount != null
+                              ? [[
+                                  'Taken by bank in total',
+                                  `${Math.round((Number(selected.paymentAmount) + Number(selected.balanceAmount)) * 1000) / 1000} ${selected.paymentCurrency || ''}`.trim(),
+                                ]]
+                              : []),
+                          ] as [string, string][])
+                        : []),
                     ] as [string, string][])
                   : []),
               ].map(([label, value]) => {
@@ -410,6 +444,7 @@ export default function PaymentsPage() {
                 // the bank's search box, so they are set in a monospaced
                 // face where a 0 cannot be taken for an O.
                 const code = label === 'Transaction ID' || label === 'Merchant Reference' || label === 'Approval Code'
+                  || label === 'Balance Transaction ID' || label === 'Balance Merchant Reference'
                 return (
                   <div key={String(label)} className="flex justify-between gap-4 border-b border-gray-100 pb-2 last:border-0">
                     <span className="text-gray-500 flex-shrink-0">{label}</span>
