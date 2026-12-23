@@ -1079,7 +1079,11 @@ export default function BookingPage() {
 
               {booking.balancePaidAt && (
                 <div className="mt-2 flex justify-between text-sm text-emerald-700">
-                  <span>Balance paid by the guest</span>
+                  {/* Named for the rooms the money was for, not for what
+                      was left over. "Balance" reads as bookkeeping; the
+                      desk thinks in rooms, and these are the Flexible
+                      ones. */}
+                  <span>Flexible rooms paid by the guest</span>
                   <span className="font-medium">{fmt(Number(booking.balanceAmount))}</span>
                 </div>
               )}

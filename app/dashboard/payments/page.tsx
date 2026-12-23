@@ -418,13 +418,13 @@ export default function PaymentsPage() {
                       // booking read "Charged by bank 90".
                       ...(selected.balancePaymentRef
                         ? ([
-                            ['Balance Transaction ID', selected.balancePaymentRef],
+                            ['Flexible rooms · Transaction ID', selected.balancePaymentRef],
                             ...(selected.balanceMerchantRef
-                              ? [['Balance Merchant Reference', selected.balanceMerchantRef]]
+                              ? [['Flexible rooms · Merchant Reference', selected.balanceMerchantRef]]
                               : []),
                             ...(selected.balanceAmount != null
                               ? [[
-                                  'Balance paid',
+                                  'Flexible rooms paid',
                                   `${selected.balanceAmount} ${selected.paymentCurrency || ''}`.trim()
                                     + (selected.balancePaidAt ? ` on ${fmtDate(selected.balancePaidAt)}` : ''),
                                 ]]
@@ -444,7 +444,8 @@ export default function PaymentsPage() {
                 // the bank's search box, so they are set in a monospaced
                 // face where a 0 cannot be taken for an O.
                 const code = label === 'Transaction ID' || label === 'Merchant Reference' || label === 'Approval Code'
-                  || label === 'Balance Transaction ID' || label === 'Balance Merchant Reference'
+                  || label === 'Flexible rooms · Transaction ID'
+                  || label === 'Flexible rooms · Merchant Reference'
                 return (
                   <div key={String(label)} className="flex justify-between gap-4 border-b border-gray-100 pb-2 last:border-0">
                     <span className="text-gray-500 flex-shrink-0">{label}</span>
