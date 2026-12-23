@@ -368,8 +368,30 @@ export default function BookingPage() {
   const planOf = (roomId: string) => roomOptions.find((r) => r.id === roomId)
 
   const rooms = Array.isArray(booking?.rooms)
-    ? (booking!.rooms as { id: string; name: string; publicRate: number; claytonRate: number }[])
+    ? (booking!.rooms as {
+        id: string; name: string; publicRate: number; claytonRate: number
+        /** How this room was sold: a Pay Now plan or a Flexible one, written
+         *  down with the booking rather than read off the plan now, because
+         *  a plan can be switched in Rate Plans afterwards and that must not
+         *  rewrite what a guest has already paid. Missing on bookings taken
+         *  before 2026-12-23, which were never part paid. */
+        prepaid?: boolean
+      }[])
     : []
+
+  // Has this room been paid for?
+  //
+  // Read off the booking's payment status, not off arithmetic. PARTIAL is
+  // the one state where the answer differs room by room -- the Pay Now
+  // rooms were charged and the Flexible ones were not -- and it stops being
+  // PARTIAL the moment the rest arrives, whether the guest paid it from
+  // their own page or the desk pressed Mark as paid. So PAID means all of
+  // them and PENDING means none of them, with no room-level guessing.
+  const roomPaid = (room: { prepaid?: boolean }) => {
+    if (booking?.paymentStatus === 'PAID') return true
+    if (booking?.paymentStatus === 'PARTIAL') return room.prepaid !== false
+    return false
+  }
   const extras = Array.isArray(booking?.extras)
     ? (booking!.extras as {
         id?: string; name: string; price: number; total: number
@@ -1216,6 +1238,25 @@ export default function BookingPage() {
                           <span className="w-4 shrink-0 text-right text-xs text-gray-400">{i + 1}</span>
                           <BedDouble className="h-4 w-4 shrink-0 text-primary-600" />
                           {room.name}
+                          {/* Which rooms the money has come in for. The
+                              reservations team reads this list to decide
+                              whom to chase and what to take off a part-paid
+                              booking, and until now it said only what the
+                              rooms cost. */}
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                              roomPaid(room) ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
+                            }`}
+                            title={
+                              roomPaid(room)
+                                ? 'The money for this room is in'
+                                : room.prepaid === false
+                                  ? 'Sold on a Flexible rate, so it was not charged when the booking was made'
+                                  : 'Nothing has been taken for this booking yet'
+                            }
+                          >
+                            {roomPaid(room) ? 'Paid' : 'Unpaid'}
+                          </span>
                         </p>
                         {plan?.planName && (
                           <p className="mt-1 flex items-center gap-2 text-xs text-gray-400">
