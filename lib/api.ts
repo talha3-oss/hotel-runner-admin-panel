@@ -93,6 +93,11 @@ export interface RoomTypeOption {
    *  every door behind that one. A derived plan has no row to turn off and
    *  is always true. */
   active?: boolean
+  /** Whether booking on this plan takes the money there and then. True is
+   *  Pay Now, false is Flexible — the guest books and the stay is settled
+   *  later. This is what decides whether a card is charged, so a plan that
+   *  says nothing is treated as Pay Now. */
+  prepaid?: boolean
   createdAt: string | null
   updatedAt: string | null
   derived: boolean
@@ -108,6 +113,10 @@ export interface RoomTypePayload {
   /** Only sent by the on/off switch. Left out means "leave it as it is" --
    *  the edit form must not withdraw a plan by saying nothing about it. */
   active?: boolean
+  /** Pay Now (true) or Flexible (false). Same rule as `active`, and for a
+   *  larger reason: this decides whether a guest hands over money when they
+   *  book, so a request that says nothing about it changes nothing. */
+  prepaid?: boolean
 }
 
 export interface Room {
@@ -1512,9 +1521,22 @@ export interface BookingRecord {
   subtotal: number
   discount: number
   total: number
-  /** "now", "hotel" or "later". Only "now" means the money is in. */
+  /** "now", "hotel", "later", or "partial" when the booking holds both Pay
+   *  Now rooms and Flexible ones. Only "now" means the whole stay is paid
+   *  for. Worked out by the server from the rate plans, never chosen. */
   paymentMethod: string
+  /** PAID, PENDING, or PARTIAL — some of the stay paid for and some not. */
   paymentStatus: string
+  /** What had to be paid when the booking was made, and what is still owed
+   *  now. Both zero on an ordinary fully prepaid booking. `amountDue` goes
+   *  to zero when the guest pays the balance or the desk marks it paid. */
+  payNowTotal?: number
+  amountDue?: number
+  /** The guest paying off the rest from their own booking page, when they
+   *  have. Kept apart from paymentRef, which is the first payment. */
+  balancePaymentRef?: string | null
+  balanceAmount?: number | null
+  balancePaidAt?: string | null
   /** The card left on a Pay Later booking, with its number, for the desk
    *  that has to charge it. Only on the single-booking view -- a list of
    *  fifty does not carry card numbers. Null on every other booking. */

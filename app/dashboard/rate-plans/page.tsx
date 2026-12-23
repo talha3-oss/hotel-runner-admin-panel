@@ -154,6 +154,42 @@ export default function RatePlansPage() {
   //
   // The row is moved first and put back if the server says no, so the
   // switch answers the press rather than the round trip.
+  // Pay Now or Flexible. Written the same way the on/off switch is: the row
+  // moves first and goes back if the server refuses, so the control answers
+  // the press rather than the round trip.
+  const [payingId, setPayingId] = useState<string | null>(null)
+  const setPlanPayment = async (plan: RoomTypeOption, prepaid: boolean) => {
+    if (plan.derived || payingId) return
+    const before = plans
+    setPlans(plans.map((p) => (p.id === plan.id ? { ...p, prepaid } : p)))
+    setPayingId(plan.id)
+    setError('')
+
+    const token = localStorage.getItem('adminToken')
+    if (!token) { setPlans(before); setPayingId(null); setError('Admin token not found.'); return }
+
+    try {
+      const r = await updateAdminRoomType(token, plan.id, { prepaid })
+      if (r.success) {
+        if (r.roomType) {
+          const saved = r.roomType
+          setPlans((prev) => prev.map((p) => (p.id === plan.id ? { ...p, ...saved } : p)))
+        }
+        setOrderMsg(prepaid
+          ? `"${plan.name}" is paid for when the booking is made.`
+          : `"${plan.name}" is booked now and settled later. A booking with these rooms and Pay Now rooms in it is charged for the Pay Now rooms only.`)
+      } else {
+        setPlans(before)
+        setError(r.message || 'Could not change that.')
+      }
+    } catch {
+      setPlans(before)
+      setError('Could not reach the server.')
+    } finally {
+      setPayingId(null)
+    }
+  }
+
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const togglePlan = async (plan: RoomTypeOption) => {
     if (plan.derived || togglingId) return
@@ -379,6 +415,9 @@ export default function RatePlansPage() {
                   Type
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                  Payment
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
                   On sale
                 </th>
                 <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
@@ -448,6 +487,28 @@ export default function RatePlansPage() {
                           Custom
                         </span>
                       )}
+                    </td>
+                    {/* Pay Now or Flexible. This is the fact the whole
+                        payment step is built on: a Pay Now plan is charged
+                        when the booking is made, a Flexible one is not, and
+                        a booking holding both is charged for the Pay Now
+                        rooms only. Until 2026-12-23 the website worked it
+                        out by looking for the word "flexible" in the name. */}
+                    <td className="px-6 py-4">
+                      <select
+                        value={plan.prepaid === false ? 'later' : 'now'}
+                        onChange={(e) => setPlanPayment(plan, e.target.value === 'now')}
+                        disabled={plan.derived || payingId === plan.id}
+                        title={plan.derived
+                          ? 'This plan is only a name typed on a room, so there is nothing to set'
+                          : plan.prepaid === false
+                            ? 'Flexible: the guest books now and the stay is settled later'
+                            : 'Pay Now: the card is charged when the booking is made'}
+                        className="rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <option value="now">Pay Now</option>
+                        <option value="later">Flexible</option>
+                      </select>
                     </td>
                     <td className="px-6 py-4">
                       <button

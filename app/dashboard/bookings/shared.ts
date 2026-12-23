@@ -59,6 +59,10 @@ export const STATUS_ORDER = ['PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'
 export const PAYMENT_COLORS: Record<string, string> = {
   PAID: 'bg-blue-100 text-blue-700',
   PENDING: 'bg-gray-100 text-gray-600',
+  // Some of the stay paid for and some not: a booking holding both Pay Now
+  // rooms and Flexible ones. Its own colour, because it is neither of the
+  // other two and reading it as "Paid" is how money goes uncollected.
+  PARTIAL: 'bg-amber-100 text-amber-800',
 }
 
 // Whether RateTiger was told about this booking. Until they know, their

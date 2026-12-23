@@ -1024,9 +1024,48 @@ export default function BookingPage() {
               <div className="flex justify-between border-t border-gray-100 pt-2 text-base font-bold text-gray-900">
                 <span>Total</span><span>{fmt(booking.total)}</span>
               </div>
+
+              {/* What was taken and what is still owed. Only on a booking
+                  that holds both kinds of room: on every other one these are
+                  the total and nothing, and printing them would be two extra
+                  lines saying what the line above already said. */}
+              {Number(booking.amountDue) > 0 && Number(booking.payNowTotal) > 0 && (
+                <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <div className="flex justify-between">
+                    <span>Paid online (Pay Now rooms)</span>
+                    <span className="font-medium">{fmt(Number(booking.payNowTotal))}</span>
+                  </div>
+                  <div className="mt-1 flex justify-between">
+                    <span>Still to collect (Flexible rooms)</span>
+                    <span className="font-medium">{fmt(Number(booking.amountDue))}</span>
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-amber-700">
+                    The guest can pay this from their own booking page. If they do not, take the
+                    money and press Mark as paid, or edit the booking and remove the rooms they
+                    did not pay for.
+                  </p>
+                </div>
+              )}
+
+              {/* And on a Pay Later booking, where nothing was taken at all. */}
+              {Number(booking.amountDue) > 0 && !(Number(booking.payNowTotal) > 0) && (
+                <div className="mt-2 flex justify-between text-sm text-amber-700">
+                  <span>Still to collect</span>
+                  <span className="font-medium">{fmt(Number(booking.amountDue))}</span>
+                </div>
+              )}
+
+              {booking.balancePaidAt && (
+                <div className="mt-2 flex justify-between text-sm text-emerald-700">
+                  <span>Balance paid by the guest</span>
+                  <span className="font-medium">{fmt(Number(booking.balanceAmount))}</span>
+                </div>
+              )}
+
               <p className="pt-1 text-xs text-gray-400">
                 {booking.paymentMethod === 'hotel' ? 'Pay at hotel'
                   : booking.paymentMethod === 'later' ? 'Pay later — card held'
+                  : booking.paymentMethod === 'partial' ? 'Part paid online'
                   : 'Paid online'} · {booking.paymentStatus}
               </p>
 
@@ -1034,7 +1073,10 @@ export default function BookingPage() {
                   gateway. A Pay Later booking is the ordinary case: the
                   desk charges the card on its own terminal and nothing
                   tells this server, so somebody has to. */}
-              {!booking.paymentRef && booking.paymentMethod !== 'now' && (
+              {/* Anything still owed can be settled here, whether or not the
+                  gateway took the first half. A fully prepaid booking shows
+                  nothing: its status comes from the bank. */}
+              {((!booking.paymentRef && booking.paymentMethod !== 'now') || Number(booking.amountDue) > 0) && (
                 <div className="pt-2">
                   {booking.paymentStatus === 'PAID' ? (
                     <button

@@ -444,7 +444,9 @@ export default function BookingsPage() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${PAYMENT_COLORS[b.paymentStatus] || 'bg-gray-100 text-gray-600'}`}>
-                        {b.paymentStatus === 'PAID' ? 'Paid' : b.paymentMethod === 'hotel' ? 'Pay at Hotel' : 'Pending'}
+                        {b.paymentStatus === 'PAID' ? 'Paid'
+                          : b.paymentStatus === 'PARTIAL' ? 'Part paid'
+                          : b.paymentMethod === 'hotel' ? 'Pay at Hotel' : 'Pending'}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
