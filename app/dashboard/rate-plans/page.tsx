@@ -23,9 +23,16 @@ type FormData = {
   includes: PlanLine[]
   stayIncludes: PlanLine[]
   cancellationText: string
+  // Pay Now or Flexible, asked here as well as in the table: a plan written
+  // without being asked is a plan whose payment nobody chose, and the one it
+  // would fall to -- Pay Now -- is only right half the time.
+  prepaid: boolean
 }
 const EMPTY_FORM: FormData = {
   name: '', code: '', description: '', includes: [], stayIncludes: [], cancellationText: '',
+  // A new plan asks for the money. The other way round, a plan nobody thought
+  // about would give the room away.
+  prepaid: true,
 }
 
 // One list of lines, each with the icon that will sit beside it on the site.
@@ -275,6 +282,7 @@ export default function RatePlansPage() {
       includes: plan.includes || [],
       stayIncludes: plan.stayIncludes || [],
       cancellationText: plan.cancellationText || '',
+      prepaid: plan.prepaid !== false,
     })
     setFormError('')
     setShowModal(true)
@@ -316,6 +324,7 @@ export default function RatePlansPage() {
         includes: cleanLines(formData.includes),
         stayIncludes: cleanLines(formData.stayIncludes),
         cancellationText: formData.cancellationText.trim(),
+        prepaid: formData.prepaid,
       }
       const result = editingPlan
         ? await updateAdminRoomType(token, editingPlan.id, payload)
@@ -615,6 +624,25 @@ export default function RatePlansPage() {
                   placeholder="e.g. PNRO"
                 />
                 <p className="mt-1 text-xs text-gray-400">Short uppercase code shown in the rooms table (e.g. PNRO, FXBB). Max 10 characters.</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Payment <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={formData.prepaid ? 'now' : 'later'}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, prepaid: e.target.value === 'now' }))}
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                >
+                  <option value="now">Pay Now &mdash; charged when the booking is made</option>
+                  <option value="later">Flexible &mdash; booked now, settled later</option>
+                </select>
+                <p className="mt-1 text-xs text-gray-400">
+                  The plan&apos;s name has nothing to do with this: a plan called &ldquo;Flexible&rdquo;
+                  is only flexible if it is set so here. A booking holding rooms on both kinds is
+                  charged for the Pay Now rooms, and the rest is left owing on the booking.
+                </p>
               </div>
 
               <div>
