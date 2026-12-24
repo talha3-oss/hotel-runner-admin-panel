@@ -1092,11 +1092,18 @@ export default function SettingsPage() {
         // What came back, not what was typed: a figure outside what the code
         // can act on is brought into range on the way in.
         if (r.chase) setChase(r.chase)
+        // Both boxes on this tab save through here, so the sentence has to
+        // cover the one that is not the chase: an admin who has just typed a
+        // prepay window and reads "nothing is chased" would reasonably think
+        // they had saved the wrong thing.
+        const prepaySaid = (r.chase?.prepayHours || 0) > 0
+          ? ` Pay later is not offered within ${r.chase?.prepayHours} hours of arrival.`
+          : ' Pay later is offered right up to arrival.'
         setChaseMsg({
           ok: true,
-          text: r.chase?.on
+          text: (r.chase?.on
             ? `Saved. Guests are written to ${r.chase.leadDays} day${r.chase.leadDays === 1 ? '' : 's'} before the free-cancellation deadline and have ${r.chase.hours + r.chase.graceHours} hours to pay.`
-            : 'Saved. Nothing is chased and nothing is cancelled.',
+            : 'Saved. Nothing is chased and nothing is cancelled.') + prepaySaid,
         })
       } else {
         setChaseMsg({ ok: false, text: r.message || 'Could not save.' })
@@ -4198,6 +4205,70 @@ export default function SettingsPage() {
                         )}
                       </span>
                     </div>
+                  </div>
+
+                  {/* ── Too close to arrival to pay later ──
+                      Its own box on purpose. Everything above needs days to
+                      work -- an email, 48 hours, a cancellation -- and a
+                      booking made the night before arrival has none of them.
+                      This is the rule that keeps such a booking from ever
+                      being taken unpaid, and it is deliberately *not* tied
+                      to the switch above: it exists because the chase cannot
+                      reach that close in, so switching the chase off must
+                      not switch this off with it. */}
+                  <div className="rounded-xl border border-gray-200 p-4">
+                    <span className="block text-sm font-medium text-gray-700">
+                      Stays this close to arrival are paid for today
+                    </span>
+                    <span className="mt-0.5 block text-xs text-gray-400">
+                      <strong>Pay later</strong> is not offered on a booking made right before the stay
+                      begins &mdash; there is no time to write to the guest, wait for the money and still
+                      resell the room. A <strong>Flexible</strong> room inside this window is charged with
+                      the rest of the booking, and the guest is told why on the payment step. The booking
+                      itself is never refused.
+                    </span>
+
+                    <span className="mt-3 block max-w-xs">
+                      <span className="mb-1 block text-xs font-medium text-gray-600">
+                        Hours before arrival (0 switches this off)
+                      </span>
+                      <input
+                        type="number" min={0} max={720}
+                        value={chase.prepayHours}
+                        onChange={e => setChase(p => ({ ...p, prepayHours: Number(e.target.value) }))}
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                      />
+                    </span>
+
+                    <span className="mt-2 block text-xs text-gray-400">
+                      {chase.prepayHours > 0 ? (
+                        <>
+                          A guest booking a stay that starts within{' '}
+                          {chase.prepayHours === 24
+                            ? 'the next day'
+                            : `${chase.prepayHours} hour${chase.prepayHours === 1 ? '' : 's'}`}{' '}
+                          pays in full, whatever rate they picked. This applies whether or not the setting
+                          above is switched on. Your own desk is not bound by it &mdash; a booking written
+                          here can still be left to pay later if that is what you agreed.
+                        </>
+                      ) : (
+                        <>
+                          Switched off: a <strong>Flexible</strong> room can be booked unpaid for a stay
+                          starting tonight, and nothing will chase it in time.
+                        </>
+                      )}
+                    </span>
+
+                    <span className="mt-3 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => void handleChaseSave(chase)}
+                        disabled={chaseSaving}
+                        className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+                      >
+                        {chaseSaving ? 'Saving…' : 'Save'}
+                      </button>
+                    </span>
                   </div>
 
                   <div className="rounded-xl border border-gray-200 p-4">

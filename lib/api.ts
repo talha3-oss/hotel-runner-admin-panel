@@ -862,6 +862,11 @@ export interface PaymentChaseSettings {
   minHours: number
   /** Whether the deadline closes the booking, or only shuts the Pay button. */
   cancelOn: boolean
+  /** How close to arrival a stay stops being offered Pay later at all and is
+   *  simply charged today. Not part of the chase and not switched off with
+   *  it -- it exists because the chase cannot reach that close in. Zero
+   *  switches the rule off. */
+  prepayHours: number
 }
 
 export interface PaymentChaseResult {
@@ -902,6 +907,7 @@ export const DEFAULT_PAYMENT_CHASE: PaymentChaseSettings = {
   graceHours: 5,
   minHours: 6,
   cancelOn: true,
+  prepayHours: 24,
 }
 
 export async function fetchPaymentChase(token: string): Promise<PaymentChaseResult> {
