@@ -1077,6 +1077,21 @@ export default function BookingPage() {
                 </div>
               )}
 
+              {/* The date the guest has been given, where they have been
+                  given one. Worth having in front of the desk: past it the
+                  guest's own page stops taking the money and the rooms that
+                  were never paid for go back on sale, so this is the last
+                  day to ring them. Nothing at all on a booking nobody has
+                  chased, which is every booking until the setting under
+                  Settings → Payments is switched on. */}
+              {Number(booking.amountDue) > 0 && booking.paymentDueAt && (
+                <p className="mt-1.5 text-xs text-amber-700">
+                  {new Date(booking.paymentDueAt) < new Date()
+                    ? `The guest's time to pay ran out on ${new Date(booking.paymentDueAt).toLocaleString()}. Their payment page is closed — take the money here, or the rooms they did not pay for come off.`
+                    : `The guest has until ${new Date(booking.paymentDueAt).toLocaleString()} to pay this themselves.`}
+                </p>
+              )}
+
               {booking.balancePaidAt && (
                 <div className="mt-2 flex justify-between text-sm text-emerald-700">
                   {/* Named for the rooms the money was for, not for what

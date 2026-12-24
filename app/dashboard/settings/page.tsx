@@ -20,11 +20,15 @@ import {
   DEFAULT_PASSPORT_RETENTION, PassportRetention,
   fetchPayLater, savePayLater, runPayLaterPurge,
   DEFAULT_PAY_LATER, PayLaterSettings,
+  fetchPaymentChase, savePaymentChase, previewPaymentChase,
+  DEFAULT_PAYMENT_CHASE, PaymentChaseSettings, PaymentChasePreview,
   fetchRateCompare, saveRateCompare, DEFAULT_RATE_COMPARE, RateCompare,
   fetchSeoSettings, saveSeoSettings, fetchSitemapStatus, submitIndexNow,
   DEFAULT_SEO_SETTINGS, SeoSettings,
   SiteSettings, HotelTerms,
   fetchHotels, Hotel,
+  fetchHotelBookingPolicy, saveHotelBookingPolicy,
+  fetchHotelCancellationPolicy, saveHotelCancellationPolicy,
 } from '../../../lib/api'
 import { passwordProblem } from '../../../lib/passwordRule'
 import RateTigerLogs from '@/components/RateTigerLogs'
@@ -1048,6 +1052,78 @@ export default function SettingsPage() {
     }
   }
 
+  // ── Chasing an unpaid booking ──────────────────────────────────────────
+  //
+  // A Pay Later booking, or the Flexible rooms of a part-paid one, is written
+  // to once a week before the property's own free-cancellation deadline, and
+  // what is not paid for by the deadline goes back on sale.
+  //
+  // Off until it is switched on here. It is the one sweep in this system that
+  // cancels bookings of its own accord, and the day it arrives there is a
+  // backlog of unpaid stays that have never been chased -- the first pass
+  // after it goes on writes to every one of them, which should be somebody's
+  // decision rather than a deploy's.
+  const [chase, setChase] = useState<PaymentChaseSettings>(DEFAULT_PAYMENT_CHASE)
+  const [chaseLoaded, setChaseLoaded] = useState(false)
+  const [chaseSaving, setChaseSaving] = useState(false)
+  const [chaseMsg, setChaseMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [chasePreview, setChasePreview] = useState<PaymentChasePreview | null>(null)
+  const [chasePreviewing, setChasePreviewing] = useState(false)
+
+  useEffect(() => {
+    if (activeTab !== 'payments' || chaseLoaded) return
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    fetchPaymentChase(token)
+      .then(r => {
+        if (r.success && r.chase) setChase(r.chase)
+        setChaseLoaded(true)
+      })
+      .catch(() => {})
+  }, [activeTab, chaseLoaded])
+
+  const handleChaseSave = async (next: PaymentChaseSettings) => {
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    setChaseSaving(true)
+    try {
+      const r = await savePaymentChase(token, next)
+      if (r.success) {
+        // What came back, not what was typed: a figure outside what the code
+        // can act on is brought into range on the way in.
+        if (r.chase) setChase(r.chase)
+        setChaseMsg({
+          ok: true,
+          text: r.chase?.on
+            ? `Saved. Guests are written to ${r.chase.leadDays} day${r.chase.leadDays === 1 ? '' : 's'} before the free-cancellation deadline and have ${r.chase.hours + r.chase.graceHours} hours to pay.`
+            : 'Saved. Nothing is chased and nothing is cancelled.',
+        })
+      } else {
+        setChaseMsg({ ok: false, text: r.message || 'Could not save.' })
+      }
+    } catch {
+      setChaseMsg({ ok: false, text: 'Could not reach the server.' })
+    } finally {
+      setChaseSaving(false)
+    }
+  }
+
+  // What the next sweep would do, without it doing anything. The other way
+  // to find out whether the dates come out right is to wait a week and watch
+  // a booking be cancelled, which is not a way to find out anything.
+  const handleChasePreview = async () => {
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    setChasePreviewing(true)
+    try {
+      setChasePreview(await previewPaymentChase(token))
+    } catch {
+      setChaseMsg({ ok: false, text: 'Could not reach the server.' })
+    } finally {
+      setChasePreviewing(false)
+    }
+  }
+
   const handlePayLaterRun = async () => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
@@ -1438,22 +1514,41 @@ export default function SettingsPage() {
   const [policyMax, setPolicyMax] = useState(90)
   const [policyDirty, setPolicyDirty] = useState(false)
   const [policySaving, setPolicySaving] = useState(false)
-  const [policyLoaded, setPolicyLoaded] = useState(false)
   const [policyMsg, setPolicyMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // Which property this screen is editing. '' is the site-wide default,
+  // which is what every property used before 2026-12-24 and what one with
+  // nothing of its own still uses.
+  const [policyHotelId, setPolicyHotelId] = useState('')
+  // Whether the property being looked at has a policy of its own. Kept apart
+  // from the figures on purpose: "the same as the site" and "typed by hand
+  // to the same numbers" look identical in the boxes and behave differently
+  // the next time the site's figures move.
+  const [policyOwn, setPolicyOwn] = useState(false)
+  const [policySite, setPolicySite] = useState<BookingPolicy>(DEFAULT_BOOKING_POLICY)
 
   useEffect(() => {
-    if (activeTab !== 'booking-policy' || policyLoaded) return
+    if (activeTab !== 'booking-policy') return
     const token = localStorage.getItem('adminToken')
     if (!token) return
-    fetchBookingPolicy(token)
+    let live = true
+    const load = policyHotelId
+      ? fetchHotelBookingPolicy(token, policyHotelId)
+      : fetchBookingPolicy(token)
+    load
       .then(r => {
+        if (!live) return
         if (r.success && r.policy) setPolicy(r.policy)
         if (r.maxDays) setPolicyMax(r.maxDays)
-        setPolicyLoaded(true)
+        const own = (r as { own?: BookingPolicy | null }).own
+        setPolicyOwn(policyHotelId ? own != null : true)
+        setPolicySite((r as { site?: BookingPolicy }).site || (policyHotelId ? policySite : r.policy || DEFAULT_BOOKING_POLICY))
         setPolicyDirty(false)
+        setPolicyMsg(null)
       })
       .catch(() => {})
-  }, [activeTab, policyLoaded])
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, policyHotelId])
 
   // The two modules on a guest's booking page that are not finished yet.
   // Both default to off here as well as on the server, so a panel that
@@ -1584,25 +1679,39 @@ export default function SettingsPage() {
   const [charges, setCharges] = useState<CancellationPolicy>(DEFAULT_CANCELLATION_POLICY)
   const [chargesDirty, setChargesDirty] = useState(false)
   const [chargesSaving, setChargesSaving] = useState(false)
-  const [chargesLoaded, setChargesLoaded] = useState(false)
   const [chargesMsg, setChargesMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // As above: '' is the site-wide terms, a hotel id is that property's own.
+  const [chargesHotelId, setChargesHotelId] = useState('')
+  const [chargesOwn, setChargesOwn] = useState(false)
+  const [chargesSite, setChargesSite] = useState<CancellationPolicy>(DEFAULT_CANCELLATION_POLICY)
 
   useEffect(() => {
-    if (activeTab !== 'cancellation' || chargesLoaded) return
+    if (activeTab !== 'cancellation') return
     const token = localStorage.getItem('adminToken')
     if (!token) return
-    fetchCancellationPolicy(token)
+    let live = true
+    const load = chargesHotelId
+      ? fetchHotelCancellationPolicy(token, chargesHotelId)
+      : fetchCancellationPolicy(token)
+    load
       .then(r => {
+        if (!live) return
         if (r.success && r.policy) setCharges(r.policy)
-        setChargesLoaded(true)
+        const own = (r as { own?: CancellationPolicy | null }).own
+        setChargesOwn(chargesHotelId ? own != null : true)
+        setChargesSite((r as { site?: CancellationPolicy }).site || (chargesHotelId ? chargesSite : r.policy || DEFAULT_CANCELLATION_POLICY))
         setChargesDirty(false)
+        setChargesMsg(null)
       })
       .catch(() => {})
-  }, [activeTab, chargesLoaded])
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, chargesHotelId])
 
   const editCharges = (patch: Partial<CancellationPolicy>) => {
     setCharges(prev => ({ ...prev, ...patch }))
     setChargesDirty(true)
+    if (chargesHotelId) setChargesOwn(true)
   }
 
   const handleChargesSave = async (e: FormEvent) => {
@@ -1611,14 +1720,23 @@ export default function SettingsPage() {
     if (!token) return
     setChargesSaving(true)
     try {
-      const r = await saveCancellationPolicy(token, charges)
+      const r = chargesHotelId
+        ? await saveHotelCancellationPolicy(token, chargesHotelId, chargesOwn ? charges : null)
+        : await saveCancellationPolicy(token, charges)
       if (r.success) {
         // What came back, not what was typed. A figure outside what the
         // code can act on is brought into range on the way in, and the
         // screen should show what was actually kept.
         if (r.policy) setCharges(r.policy)
         setChargesDirty(false)
-        setChargesMsg({ ok: true, text: 'Saved. This applies to cancellations and no-shows from now on.' })
+        setChargesMsg({
+          ok: true,
+          text: chargesHotelId
+            ? (chargesOwn
+                ? 'Saved. This property now charges on its own terms.'
+                : 'Saved. This property is back on the site-wide terms.')
+            : 'Saved. This applies to cancellations and no-shows from now on.',
+        })
       } else {
         setChargesMsg({ ok: false, text: r.message || 'Could not save the charges.' })
       }
@@ -1632,6 +1750,10 @@ export default function SettingsPage() {
   const editPolicy = (kind: keyof BookingPolicy, patch: Partial<BookingPolicy[keyof BookingPolicy]>) => {
     setPolicy(prev => ({ ...prev, [kind]: { ...prev[kind], ...patch } }))
     setPolicyDirty(true)
+    // Typing a figure into a property's screen is how a property gets a
+    // policy of its own. Asking somebody to tick a box first and then type
+    // is a way to have them type and wonder why nothing saved.
+    if (policyHotelId) setPolicyOwn(true)
   }
 
   const handlePolicySave = async (e: FormEvent) => {
@@ -1640,13 +1762,22 @@ export default function SettingsPage() {
     if (!token) return
     setPolicySaving(true)
     try {
-      const r = await saveBookingPolicy(token, policy)
+      const r = policyHotelId
+        ? await saveHotelBookingPolicy(token, policyHotelId, policyOwn ? policy : null)
+        : await saveBookingPolicy(token, policy)
       if (r.success) {
         // What came back, not what was typed: a day count outside what the
         // code allows is brought into range on the way in.
         if (r.policy) setPolicy(r.policy)
         setPolicyDirty(false)
-        setPolicyMsg({ ok: true, text: 'Saved. Guests see this on their booking page straight away.' })
+        setPolicyMsg({
+          ok: true,
+          text: policyHotelId
+            ? (policyOwn
+                ? 'Saved. This property now has its own policy.'
+                : 'Saved. This property is back on the site-wide policy.')
+            : 'Saved. Guests see this on their booking page straight away.',
+        })
       } else {
         setPolicyMsg({ ok: false, text: r.message || 'Could not save the policy.' })
       }
@@ -2741,6 +2872,55 @@ export default function SettingsPage() {
                 </div>
               )}
 
+              {/* Which property these terms belong to.
+                *
+                * The site-wide entry is the default every property inherits;
+                * picking a hotel edits that one alone. Both policies became
+                * the property's on 2026-12-24 -- a beach resort and a city
+                * hotel do not cancel on the same terms -- and the site-wide
+                * one is what a property with nothing of its own still uses,
+                * so nothing moved for anybody on the day it arrived. */}
+              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                <label className="block text-sm font-medium text-gray-700">Applies to</label>
+                <select
+                  value={policyHotelId}
+                  onChange={(e) => setPolicyHotelId(e.target.value)}
+                  className="mt-2 w-full max-w-md rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#A56D35] focus:outline-none"
+                >
+                  <option value="">Every property &mdash; the site-wide default</option>
+                  {siteHotels.map(h => (
+                    <option key={h.id} value={h.id}>{h.name}</option>
+                  ))}
+                </select>
+                {policyHotelId ? (
+                  <label className="mt-3 flex items-start gap-2 text-sm text-gray-600">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                      checked={!policyOwn}
+                      onChange={(e) => {
+                        if (e.target.checked) { setPolicy(policySite); setPolicyOwn(false) }
+                        else setPolicyOwn(true)
+                        setPolicyDirty(true)
+                      }}
+                    />
+                    <span>
+                      Use the site-wide settings for this property.
+                      <span className="mt-0.5 block text-xs text-gray-400">
+                        Leave this ticked and the property follows whatever the site-wide screen says, now and
+                        whenever it changes. Untick it, or simply change a figure below, and this property keeps
+                        its own.
+                      </span>
+                    </span>
+                  </label>
+                ) : (
+                  <p className="mt-2 text-xs text-gray-400">
+                    This is what a property uses until it is given terms of its own.
+                  </p>
+                )}
+              </div>
+
+
               <div className="space-y-4">
                 {([
                   ['cancel', 'Cancel booking', 'The guest asks you to cancel the whole booking.'],
@@ -2831,6 +3011,55 @@ export default function SettingsPage() {
                   {chargesMsg.text}
                 </div>
               )}
+
+              {/* Which property these terms belong to.
+                *
+                * The site-wide entry is the default every property inherits;
+                * picking a hotel edits that one alone. Both policies became
+                * the property's on 2026-12-24 -- a beach resort and a city
+                * hotel do not cancel on the same terms -- and the site-wide
+                * one is what a property with nothing of its own still uses,
+                * so nothing moved for anybody on the day it arrived. */}
+              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                <label className="block text-sm font-medium text-gray-700">Applies to</label>
+                <select
+                  value={chargesHotelId}
+                  onChange={(e) => setChargesHotelId(e.target.value)}
+                  className="mt-2 w-full max-w-md rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#A56D35] focus:outline-none"
+                >
+                  <option value="">Every property &mdash; the site-wide default</option>
+                  {siteHotels.map(h => (
+                    <option key={h.id} value={h.id}>{h.name}</option>
+                  ))}
+                </select>
+                {chargesHotelId ? (
+                  <label className="mt-3 flex items-start gap-2 text-sm text-gray-600">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                      checked={!chargesOwn}
+                      onChange={(e) => {
+                        if (e.target.checked) { setCharges(chargesSite); setChargesOwn(false) }
+                        else setChargesOwn(true)
+                        setChargesDirty(true)
+                      }}
+                    />
+                    <span>
+                      Use the site-wide settings for this property.
+                      <span className="mt-0.5 block text-xs text-gray-400">
+                        Leave this ticked and the property follows whatever the site-wide screen says, now and
+                        whenever it changes. Untick it, or simply change a figure below, and this property keeps
+                        its own.
+                      </span>
+                    </span>
+                  </label>
+                ) : (
+                  <p className="mt-2 text-xs text-gray-400">
+                    This is what a property uses until it is given terms of its own.
+                  </p>
+                )}
+              </div>
+
 
               <div className="rounded-xl border border-gray-200 p-4">
                 <div className="flex items-start justify-between gap-4">
@@ -3775,6 +4004,196 @@ export default function SettingsPage() {
                         {payLaterMsg && (
                           <span className={`mt-2 block text-xs ${payLaterMsg.ok ? 'text-green-600' : 'text-red-600'}`}>
                             {payLaterMsg.text}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* ── Chasing an unpaid booking ──
+                      A Pay Later booking, or the Flexible rooms of a
+                      part-paid one, owes money after it is made. Nothing
+                      ever asked for it: it sat on the guest's page with no
+                      date on it and no consequence, and the room stayed
+                      sold. This is the email that asks, the clock it starts,
+                      and what happens when it runs out. */}
+                  <div className="rounded-xl border border-gray-200 p-4">
+                    <div className="flex items-start gap-3">
+                      <Toggle
+                        checked={chase.on}
+                        onChange={v => { setChase(p => ({ ...p, on: v })); void handleChaseSave({ ...chase, on: v }) }}
+                        label="Ask guests for the money a booking still owes"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-gray-700">
+                          Ask guests for the money a booking still owes
+                        </span>
+                        <span className="mt-0.5 block text-xs text-gray-400">
+                          One email to a guest whose booking is confirmed and not paid for &mdash; a
+                          <strong> Pay later</strong> booking, or the <strong>Flexible</strong> rooms of a
+                          part-paid one. It carries a button straight to the payment on their own booking
+                          page. Pay at Hotel is never chased: its money is taken at your desk against a hold.
+                          Neither is a guest who never opened an account &mdash; they have no way to sign in
+                          and pay, so nothing is sent to them and nothing of theirs is ever cancelled.
+                          The wording is yours, under <strong>Settings &rarr; Emails &rarr; Payment still to
+                          be made</strong>.
+                        </span>
+
+                        <span className="mt-3 block rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                          This is the one thing here that <strong>cancels bookings on its own</strong>. The
+                          first pass after you switch it on writes to every unpaid booking you already have.
+                          Press <strong>Show me what would happen</strong> below first.
+                        </span>
+
+                        <span className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          <span className="block">
+                            <span className="mb-1 block text-xs font-medium text-gray-600">
+                              Email this many days before the free-cancellation deadline
+                            </span>
+                            <input
+                              type="number" min={0} max={90}
+                              value={chase.leadDays}
+                              onChange={e => setChase(p => ({ ...p, leadDays: Number(e.target.value) }))}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                            />
+                          </span>
+                          <span className="block">
+                            <span className="mb-1 block text-xs font-medium text-gray-600">
+                              Hours the guest then has to pay
+                            </span>
+                            <input
+                              type="number" min={1} max={720}
+                              value={chase.hours}
+                              onChange={e => setChase(p => ({ ...p, hours: Number(e.target.value) }))}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                            />
+                          </span>
+                          <span className="block">
+                            <span className="mb-1 block text-xs font-medium text-gray-600">
+                              Grace on the end of that
+                            </span>
+                            <input
+                              type="number" min={0} max={168}
+                              value={chase.graceHours}
+                              onChange={e => setChase(p => ({ ...p, graceHours: Number(e.target.value) }))}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                            />
+                          </span>
+                          <span className="block">
+                            <span className="mb-1 block text-xs font-medium text-gray-600">
+                              Stop this many hours before arrival
+                            </span>
+                            <input
+                              type="number" min={0} max={168}
+                              value={chase.minHours}
+                              onChange={e => setChase(p => ({ ...p, minHours: Number(e.target.value) }))}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                            />
+                          </span>
+                        </span>
+
+                        {/* The deadline is the property's own: the free
+                            window comes from Cancellation Charges, which is
+                            set per hotel. So this reads as a sentence rather
+                            than a date -- there is no one date. */}
+                        <span className="mt-2 block text-xs text-gray-400">
+                          A property whose free cancellation runs out 14 days before arrival writes to the
+                          guest {chase.leadDays} day{chase.leadDays === 1 ? '' : 's'} before that &mdash;
+                          {' '}{14 + chase.leadDays} days before they come &mdash; and gives them{' '}
+                          {chase.hours + chase.graceHours} hours. A booking made after that moment is written
+                          to an hour after it is made, with the same {chase.hours + chase.graceHours} hours.
+                          Either way the deadline stops {chase.minHours} hour{chase.minHours === 1 ? '' : 's'}
+                          {' '}before the guest arrives &mdash; a room given back as its guest walks in is a
+                          room nobody can sell &mdash; and a booking already inside that is left alone
+                          altogether.
+                        </span>
+
+                        <span className="mt-3 block">
+                          <label className="flex items-start gap-2 text-sm text-gray-600">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                              checked={chase.cancelOn}
+                              onChange={e => setChase(p => ({ ...p, cancelOn: e.target.checked }))}
+                            />
+                            <span>
+                              Release the rooms when the deadline passes
+                              <span className="mt-0.5 block text-xs text-gray-400">
+                                A <strong>Pay later</strong> booking is cancelled outright. A part-paid one
+                                keeps the rooms that were paid for and loses only the ones that were not, at
+                                the rates they were booked at &mdash; the guest&rsquo;s money is never
+                                touched. Unticked, the deadline only closes the payment page and the booking
+                                waits for your desk.
+                              </span>
+                            </span>
+                          </label>
+                        </span>
+
+                        <span className="mt-3 flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => void handleChaseSave(chase)}
+                            disabled={chaseSaving}
+                            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+                          >
+                            {chaseSaving ? 'Saving…' : 'Save'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleChasePreview}
+                            disabled={chasePreviewing}
+                            className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                          >
+                            {chasePreviewing ? 'Looking…' : 'Show me what would happen'}
+                          </button>
+                        </span>
+
+                        {chaseMsg && (
+                          <span className={`mt-2 block text-xs ${chaseMsg.ok ? 'text-green-600' : 'text-red-600'}`}>
+                            {chaseMsg.text}
+                          </span>
+                        )}
+
+                        {chasePreview && (
+                          <span className="mt-3 block rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600">
+                            {!chasePreview.settings?.on ? (
+                              <span className="block">
+                                Switched off, so nothing is due. Switch it on above and look again.
+                              </span>
+                            ) : (
+                              <>
+                                <span className="block font-medium text-gray-700">
+                                  {(chasePreview.chase?.length || 0)} to be written to now,{' '}
+                                  {(chasePreview.close?.length || 0)} past the deadline,{' '}
+                                  {chasePreview.waiting || 0} already written to and still inside their time.
+                                </span>
+                                {(chasePreview.noAccount?.length || 0) > 0 && (
+                                  <span className="mt-1 block text-amber-700">
+                                    {chasePreview.noAccount?.length} booking
+                                    {chasePreview.noAccount?.length === 1 ? '' : 's'} cannot be chased at all:
+                                    the guest never opened an account, so there is no way for them to pay
+                                    online. Nothing is sent and nothing is cancelled &mdash; please ring
+                                    them.{' '}
+                                    {(chasePreview.noAccount || []).map(r => r.bookingRef).join(', ')}
+                                  </span>
+                                )}
+                                {(chasePreview.chase || []).slice(0, 10).map(row => (
+                                  <span key={`c-${row.bookingRef}`} className="mt-1 block">
+                                    {row.bookingRef} &middot; {row.hotelName} &middot; arrives {row.checkIn}{' '}
+                                    &middot; owes {row.amountDue} &middot; pay by{' '}
+                                    {row.payBy ? new Date(row.payBy).toLocaleString() : '—'}
+                                    {row.late ? ' (booked inside the window)' : ''}
+                                  </span>
+                                ))}
+                                {(chasePreview.close || []).slice(0, 10).map(row => (
+                                  <span key={`x-${row.bookingRef}`} className="mt-1 block text-red-600">
+                                    {row.bookingRef} &middot; {row.hotelName} &middot; past its deadline{' '}
+                                    {row.payBy ? new Date(row.payBy).toLocaleString() : ''} &middot; would be
+                                    {' '}{row.paymentMethod === 'partial' ? 'reduced to its paid rooms' : 'cancelled'}
+                                  </span>
+                                ))}
+                              </>
+                            )}
                           </span>
                         )}
                       </span>

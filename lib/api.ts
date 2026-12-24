@@ -769,6 +769,169 @@ export async function saveBookingPolicy(token: string, policy: BookingPolicy): P
   return res.json()
 }
 
+// ── The same two policies, for one property ───────────────────────────────
+//
+// Both policies are the property's from 2026-12-24: the site-wide screens
+// above set the default, and a hotel can answer for itself. `own` is what
+// that property has saved -- null when it has saved nothing, which means it
+// uses the site's. The two have to be kept apart on the screen: "the same as
+// the site" and "typed by hand to the same numbers" look identical in
+// `policy` and behave differently the next time the site's figures move.
+//
+// Saving `null` is how a property is put back on the site's terms.
+
+export interface HotelPolicyResult<T> {
+  success: boolean
+  message?: string
+  /** What applies at this property: its own answers over the site's. */
+  policy?: T
+  /** What it has of its own, or null when it has none. */
+  own?: T | null
+  /** The site-wide one, for the screen to show beside it. */
+  site?: T
+  defaults?: T
+  maxDays?: number
+}
+
+export async function fetchHotelBookingPolicy(
+  token: string, hotelId: string
+): Promise<HotelPolicyResult<BookingPolicy>> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/settings/booking-policy/hotel/${encodeURIComponent(hotelId)}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }
+  )
+  return res.json()
+}
+
+export async function saveHotelBookingPolicy(
+  token: string, hotelId: string, policy: BookingPolicy | null
+): Promise<HotelPolicyResult<BookingPolicy>> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/settings/booking-policy/hotel/${encodeURIComponent(hotelId)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ policy }),
+    }
+  )
+  return res.json()
+}
+
+export async function fetchHotelCancellationPolicy(
+  token: string, hotelId: string
+): Promise<HotelPolicyResult<CancellationPolicy>> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/settings/cancellation-policy/hotel/${encodeURIComponent(hotelId)}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }
+  )
+  return res.json()
+}
+
+export async function saveHotelCancellationPolicy(
+  token: string, hotelId: string, policy: CancellationPolicy | null
+): Promise<HotelPolicyResult<CancellationPolicy>> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/settings/cancellation-policy/hotel/${encodeURIComponent(hotelId)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ policy }),
+    }
+  )
+  return res.json()
+}
+
+// ── Chasing an unpaid booking ─────────────────────────────────────────────
+//
+// A Pay Later booking, or the Flexible rooms of a part-paid one, is written
+// to once -- a week before the property's own free-cancellation deadline --
+// and what is not paid for by the deadline goes back on sale.
+//
+// Off until somebody switches it on. It is the one sweep in this system that
+// cancels bookings of its own accord, and the day it arrives there is a
+// backlog of unpaid stays that have never been chased.
+export interface PaymentChaseSettings {
+  on: boolean
+  /** How many days before the free-cancellation deadline the email goes. */
+  leadDays: number
+  /** How long the guest then has to pay. */
+  hours: number
+  /** And the grace on the end of that. */
+  graceHours: number
+  /** Closer to arrival than this and the booking is left to the desk. */
+  minHours: number
+  /** Whether the deadline closes the booking, or only shuts the Pay button. */
+  cancelOn: boolean
+}
+
+export interface PaymentChaseResult {
+  success: boolean
+  message?: string
+  chase?: PaymentChaseSettings
+  defaults?: PaymentChaseSettings
+}
+
+export interface PaymentChaseRow {
+  bookingRef: string
+  hotelName?: string | null
+  checkIn: string
+  amountDue: number
+  paymentMethod: string
+  emailAt?: string
+  payBy?: string | null
+  late?: boolean
+}
+
+export interface PaymentChasePreview {
+  success: boolean
+  message?: string
+  settings?: PaymentChaseSettings
+  waiting?: number
+  chase?: PaymentChaseRow[]
+  close?: PaymentChaseRow[]
+  /** Bookings nobody can chase: the guest never opened an account, so there
+   *  is no way for them to pay online. Nothing asks them, and nothing
+   *  cancels them for it -- these are the desk's to ring. */
+  noAccount?: PaymentChaseRow[]
+}
+
+export const DEFAULT_PAYMENT_CHASE: PaymentChaseSettings = {
+  on: false,
+  leadDays: 7,
+  hours: 48,
+  graceHours: 5,
+  minHours: 6,
+  cancelOn: true,
+}
+
+export async function fetchPaymentChase(token: string): Promise<PaymentChaseResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/payment-chase`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json()
+}
+
+export async function savePaymentChase(
+  token: string, chase: PaymentChaseSettings
+): Promise<PaymentChaseResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/payment-chase`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ chase }),
+  })
+  return res.json()
+}
+
+/** What the next sweep would do, without it doing anything. */
+export async function previewPaymentChase(token: string): Promise<PaymentChasePreview> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/payment-chase/preview`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json()
+}
+
 // ── What a guest's own booking page offers ────────────────────────────────
 //
 // Two modules that are not finished: checking in and out online, and sending
@@ -1532,6 +1695,12 @@ export interface BookingRecord {
    *  to zero when the guest pays the balance or the desk marks it paid. */
   payNowTotal?: number
   amountDue?: number
+  /** When that money has to be in by, where the guest has been written to
+   *  and told. Null means nobody has chased this booking and nothing
+   *  closes. Past it, the guest's own payment page stops taking it and the
+   *  rooms that were never paid for go back on sale -- see
+   *  services/paymentChase in the backend. */
+  paymentDueAt?: string | null
   /** The guest paying off the rest from their own booking page, when they
    *  have. Kept apart from paymentRef, which is the first payment. */
   balancePaymentRef?: string | null
