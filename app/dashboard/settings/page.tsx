@@ -4115,6 +4115,20 @@ export default function SettingsPage() {
                           altogether.
                         </span>
 
+                        {/* He asked what this figure still means now that a
+                            stay inside 24 hours cannot be booked unpaid at
+                            all. It is a fair question: on the website it is
+                            no longer what leaves a booking unchased, it is
+                            only the floor under every deadline. The bookings
+                            that still reach it come from the desk, or from a
+                            guest moving their dates closer. */}
+                        <span className="mt-2 block text-xs text-gray-400">
+                          A guest cannot book this close unpaid in the first place &mdash; see the box
+                          below &mdash; so on the website this figure is simply the floor under every
+                          deadline. What still reaches it is a booking your own desk left to pay later,
+                          or one whose guest moved their dates nearer afterwards.
+                        </span>
+
                         <span className="mt-3 block">
                           <label className="flex items-start gap-2 text-sm text-gray-600">
                             <input
