@@ -294,7 +294,7 @@ export default function BookingDraftsPage() {
                           {row.currency} {Number(row.amount || 0).toFixed(2)}
                         </div>
                         <div className="text-xs text-gray-500">
-                          {row.mode === 'hotel' ? 'hold at hotel' : 'pay now'}
+                          {row.mode === 'now' ? 'pay now' : row.mode === 'hold' ? 'card hold' : 'hold at hotel'}
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-4 text-gray-600">

@@ -21,6 +21,7 @@ import {
 } from '../../../../lib/api'
 import { formatMoney } from '../../../../lib/currency'
 import { RoomLines, RoomOption } from '../RoomPicker'
+import PaymentSchedule from '../PaymentSchedule'
 import {
   ExtrasPicker, ExtrasRoom, PickedExtra, extrasPayload, pickedFromBooking, readHotelExtras,
   extrasWithBooked, pickedAfterRemoval,
@@ -204,7 +205,7 @@ export default function BookingPage() {
       if (res.success && res.booking) {
         // The card is not on the answer -- that is a query of its own on
         // the server -- so it is carried across rather than dropped.
-        setBooking({ ...res.booking, payLaterCard: booking.payLaterCard })
+        setBooking({ ...booking, ...res.booking, payLaterCard: booking.payLaterCard })
       }
     } finally {
       setPayMarking(false)
@@ -1077,20 +1078,9 @@ export default function BookingPage() {
                 </div>
               )}
 
-              {/* The date the guest has been given, where they have been
-                  given one. Worth having in front of the desk: past it the
-                  guest's own page stops taking the money and the rooms that
-                  were never paid for go back on sale, so this is the last
-                  day to ring them. Nothing at all on a booking nobody has
-                  chased, which is every booking until the setting under
-                  Settings → Payments is switched on. */}
-              {Number(booking.amountDue) > 0 && booking.paymentDueAt && (
-                <p className="mt-1.5 text-xs text-amber-700">
-                  {new Date(booking.paymentDueAt) < new Date()
-                    ? `The guest's time to pay ran out on ${new Date(booking.paymentDueAt).toLocaleString()}. Their payment page is closed — take the money here, or the rooms they did not pay for come off.`
-                    : `The guest has until ${new Date(booking.paymentDueAt).toLocaleString()} to pay this themselves.`}
-                </p>
-              )}
+              {/* When this customer is charged, or when they are asked to pay
+                  and by when. See PaymentSchedule. */}
+              <PaymentSchedule booking={booking} onChanged={() => void load()} />
 
               {booking.balancePaidAt && (
                 <div className="mt-2 flex justify-between text-sm text-emerald-700">
@@ -1104,10 +1094,7 @@ export default function BookingPage() {
               )}
 
               <p className="pt-1 text-xs text-gray-400">
-                {booking.paymentMethod === 'hotel' ? 'Pay at hotel'
-                  : booking.paymentMethod === 'later' ? 'Pay later — card held'
-                  : booking.paymentMethod === 'partial' ? 'Part paid online'
-                  : 'Paid online'} · {booking.paymentStatus}
+                {booking.paymentLabel || booking.paymentMethod} · {booking.paymentStatus}
               </p>
 
               {/* Only where the money cannot have been taken by the

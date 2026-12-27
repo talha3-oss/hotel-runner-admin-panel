@@ -844,17 +844,15 @@ export async function saveHotelCancellationPolicy(
 // ── Chasing an unpaid booking ─────────────────────────────────────────────
 //
 // A Pay Later booking, or the Flexible rooms of a part-paid one, is written
-// to once -- a week before the property's own free-cancellation deadline --
-// and what is not paid for by the deadline goes back on sale.
+// to once, as many days before arrival as PaymentTerms says, and what is not
+// paid for by the property's own cut-off goes back on sale.
 //
 // Off until somebody switches it on. It is the one sweep in this system that
 // cancels bookings of its own accord, and the day it arrives there is a
 // backlog of unpaid stays that have never been chased.
 export interface PaymentChaseSettings {
   on: boolean
-  /** How many days before the free-cancellation deadline the email goes. */
-  leadDays: number
-  /** How long the guest then has to pay. */
+  /** For a booking whose cut-off has already gone: how long it gets. */
   hours: number
   /** And the grace on the end of that. */
   graceHours: number
@@ -862,11 +860,6 @@ export interface PaymentChaseSettings {
   minHours: number
   /** Whether the deadline closes the booking, or only shuts the Pay button. */
   cancelOn: boolean
-  /** How close to arrival a stay stops being offered Pay later at all and is
-   *  simply charged today. Not part of the chase and not switched off with
-   *  it -- it exists because the chase cannot reach that close in. Zero
-   *  switches the rule off. */
-  prepayHours: number
 }
 
 export interface PaymentChaseResult {
@@ -902,12 +895,10 @@ export interface PaymentChasePreview {
 
 export const DEFAULT_PAYMENT_CHASE: PaymentChaseSettings = {
   on: false,
-  leadDays: 7,
   hours: 48,
   graceHours: 5,
   minHours: 6,
   cancelOn: true,
-  prepayHours: 24,
 }
 
 export async function fetchPaymentChase(token: string): Promise<PaymentChaseResult> {
@@ -925,6 +916,57 @@ export async function savePaymentChase(
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ chase }),
+  })
+  return res.json()
+}
+
+// ── When a Flexible stay is held on the card, linked, or charged ──────────
+//
+// Inside `windowDays` of arrival the bank holds the stay on the guest's card;
+// further out they are sent a link on that day. The hold is charged
+// `chargeHours` before the property's own cut-off, which is on its
+// Cancellation Charges screen.
+export interface PaymentTermsSettings {
+  windowDays: number
+  chargeHours: number
+}
+export const DEFAULT_PAYMENT_TERMS: PaymentTermsSettings = { windowDays: 25, chargeHours: 3 }
+
+export interface PaymentTermsResult {
+  success: boolean
+  message?: string
+  terms?: PaymentTermsSettings
+  /** How long the bank keeps a hold, and whether card payments are on at all. */
+  holdDays?: number
+  cardsOn?: boolean
+}
+
+export async function fetchPaymentTerms(token: string): Promise<PaymentTermsResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/payment-terms`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json()
+}
+
+export async function savePaymentTerms(token: string, terms: PaymentTermsSettings): Promise<PaymentTermsResult> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/payment-terms`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ terms }),
+  })
+  return res.json()
+}
+
+/** A refund the bank would not send: ask it again, or record that the guest
+ *  has been given their money another way. */
+export async function settleRefund(
+  token: string, bookingId: string, action: 'retry' | 'done'
+): Promise<{ success: boolean; message?: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/refunds/${encodeURIComponent(bookingId)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ action }),
   })
   return res.json()
 }
@@ -1072,11 +1114,14 @@ export async function submitIndexNow(token: string): Promise<{ success: boolean;
 // Every figure is here because a hotel's terms move with the season.
 export interface CancellationPolicy {
   on: boolean
-  /** Free while the property's clock is still before its check-in time on
-   *  the day this many days before arrival. */
+  /** Free while the property's clock is still before `cutoffTime` on the day
+   *  this many days before arrival. */
   freeDays: number
   /** The reduced charge applies until the same hour this many days out. */
   midDays: number
+  /** The hour both of those days end at, on the property's clock. "11:59".
+   *  Also the deadline for paying for a Flexible stay. */
+  cutoffTime: string
   midPercent: number
   latePercent: number
   noShowOn: boolean
@@ -1102,6 +1147,7 @@ export const DEFAULT_CANCELLATION_POLICY: CancellationPolicy = {
   on: true,
   freeDays: 14,
   midDays: 7,
+  cutoffTime: '11:59',
   midPercent: 50,
   latePercent: 100,
   noShowOn: true,
@@ -1690,10 +1736,31 @@ export interface BookingRecord {
   subtotal: number
   discount: number
   total: number
-  /** "now", "hotel", "later", or "partial" when the booking holds both Pay
-   *  Now rooms and Flexible ones. Only "now" means the whole stay is paid
-   *  for. Worked out by the server from the rate plans, never chosen. */
+  /** "now", "hotel", "later", "hold", or "partial" when the booking holds
+   *  both Pay Now rooms and Flexible ones. Worked out by the server from the
+   *  rate plans and the date, never chosen. */
   paymentMethod: string
+  /** The same, in words. Written by the server so every screen, email and
+   *  invoice says one thing. */
+  paymentLabel?: string
+  /** Only on the single-booking view. A Flexible stay's card: when it is
+   *  charged, and anything that went wrong charging or refunding it. */
+  card?: {
+    chargeAt: string | null
+    chargeAmount: number
+    problem: string | null
+    refund: { due: number; at: string | null; problem: string | null } | null
+  } | null
+  /** Only on the single-booking view, and only while money is owing: when the
+   *  payment link goes and when it has to be paid by. */
+  chase?: {
+    on: boolean
+    sent?: boolean
+    noAccount?: boolean
+    emailAt?: string
+    payBy?: string | null
+  } | null
+  hotelTimeZone?: string
   /** PAID, PENDING, or PARTIAL — some of the stay paid for and some not. */
   paymentStatus: string
   /** What had to be paid when the booking was made, and what is still owed

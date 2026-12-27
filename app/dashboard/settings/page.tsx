@@ -22,6 +22,7 @@ import {
   DEFAULT_PAY_LATER, PayLaterSettings,
   fetchPaymentChase, savePaymentChase, previewPaymentChase,
   DEFAULT_PAYMENT_CHASE, PaymentChaseSettings, PaymentChasePreview,
+  fetchPaymentTerms, savePaymentTerms, DEFAULT_PAYMENT_TERMS, PaymentTermsSettings,
   fetchRateCompare, saveRateCompare, DEFAULT_RATE_COMPARE, RateCompare,
   fetchSeoSettings, saveSeoSettings, fetchSitemapStatus, submitIndexNow,
   DEFAULT_SEO_SETTINGS, SeoSettings,
@@ -1065,6 +1066,13 @@ export default function SettingsPage() {
   // decision rather than a deploy's.
   const [chase, setChase] = useState<PaymentChaseSettings>(DEFAULT_PAYMENT_CHASE)
   const [chaseLoaded, setChaseLoaded] = useState(false)
+  // When a Flexible stay is held, linked or charged. Its own box and its own
+  // save: it decides what the booking page offers whether or not anybody is
+  // being chased.
+  const [terms, setTerms] = useState<PaymentTermsSettings>(DEFAULT_PAYMENT_TERMS)
+  const [bankHoldDays, setBankHoldDays] = useState(27)
+  const [termsSaving, setTermsSaving] = useState(false)
+  const [termsMsg, setTermsMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [chaseSaving, setChaseSaving] = useState(false)
   const [chaseMsg, setChaseMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [chasePreview, setChasePreview] = useState<PaymentChasePreview | null>(null)
@@ -1080,7 +1088,28 @@ export default function SettingsPage() {
         setChaseLoaded(true)
       })
       .catch(() => {})
+    fetchPaymentTerms(token)
+      .then(r => {
+        if (r.success && r.terms) setTerms(r.terms)
+        if (r.holdDays) setBankHoldDays(r.holdDays)
+      })
+      .catch(() => {})
   }, [activeTab, chaseLoaded])
+
+  const handleTermsSave = async () => {
+    const token = localStorage.getItem('adminToken')
+    if (!token) return
+    setTermsSaving(true)
+    try {
+      const r = await savePaymentTerms(token, terms)
+      if (r.success && r.terms) setTerms(r.terms)
+      setTermsMsg({ ok: r.success, text: r.success ? 'Saved. New bookings follow this from now on.' : r.message || 'Could not save.' })
+    } catch {
+      setTermsMsg({ ok: false, text: 'Could not reach the server.' })
+    } finally {
+      setTermsSaving(false)
+    }
+  }
 
   const handleChaseSave = async (next: PaymentChaseSettings) => {
     const token = localStorage.getItem('adminToken')
@@ -1092,18 +1121,11 @@ export default function SettingsPage() {
         // What came back, not what was typed: a figure outside what the code
         // can act on is brought into range on the way in.
         if (r.chase) setChase(r.chase)
-        // Both boxes on this tab save through here, so the sentence has to
-        // cover the one that is not the chase: an admin who has just typed a
-        // prepay window and reads "nothing is chased" would reasonably think
-        // they had saved the wrong thing.
-        const prepaySaid = (r.chase?.prepayHours || 0) > 0
-          ? ` Pay later is not offered within ${r.chase?.prepayHours} hours of arrival.`
-          : ' Pay later is offered right up to arrival.'
         setChaseMsg({
           ok: true,
-          text: (r.chase?.on
-            ? `Saved. Guests are written to ${r.chase.leadDays} day${r.chase.leadDays === 1 ? '' : 's'} before the free-cancellation deadline and have ${r.chase.hours + r.chase.graceHours} hours to pay.`
-            : 'Saved. Nothing is chased and nothing is cancelled.') + prepaySaid,
+          text: r.chase?.on
+            ? 'Saved. Unpaid bookings are sent a payment link.'
+            : 'Saved. Nothing is chased and nothing is cancelled.',
         })
       } else {
         setChaseMsg({ ok: false, text: r.message || 'Could not save.' })
@@ -3088,8 +3110,8 @@ export default function SettingsPage() {
                 <div className="rounded-xl border border-gray-200 p-4">
                   <p className="text-sm font-medium text-gray-700">Free cancellation</p>
                   <p className="mt-0.5 text-xs text-gray-400">
-                    Nothing is charged while the property&rsquo;s clock is still before its check-in time
-                    on this day.
+                    Nothing is charged while the property&rsquo;s clock is still before this hour on this
+                    day. It is also the cut-off for paying for a <strong>Flexible</strong> stay.
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span className="text-sm text-gray-500">Free until</span>
@@ -3102,7 +3124,13 @@ export default function SettingsPage() {
                       }}
                       className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
                     />
-                    <span className="text-sm text-gray-500">days before arrival</span>
+                    <span className="text-sm text-gray-500">days before arrival, at</span>
+                    <input
+                      type="time"
+                      value={charges.cutoffTime}
+                      onChange={(e) => { if (e.target.value) editCharges({ cutoffTime: e.target.value }) }}
+                      className="w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    />
                   </div>
                 </div>
 
@@ -3242,11 +3270,10 @@ export default function SettingsPage() {
                   {charges.on ? (
                     <>
                       <li>
-                        More than {charges.freeDays} days out, up to the property&rsquo;s check-in time
-                        on that day &mdash; <strong>nothing</strong>, the whole hold is released.
+                        Until {charges.cutoffTime} on the day {charges.freeDays} days before arrival &mdash; <strong>nothing</strong>, the whole hold is released.
                       </li>
                       <li>
-                        From then until {Math.min(charges.midDays, charges.freeDays)} days out &mdash;{' '}
+                        From then until {charges.cutoffTime}, {Math.min(charges.midDays, charges.freeDays)} days before &mdash;{' '}
                         <strong>{charges.midPercent}% of the first night</strong>.
                       </li>
                       <li>Closer than that &mdash; <strong>{charges.latePercent}% of the first night</strong>.</li>
@@ -3269,10 +3296,9 @@ export default function SettingsPage() {
                   </li>
                 </ul>
                 <p className="mt-2 text-xs">
-                  Every hour above is the <strong>property&rsquo;s own clock</strong>, and &ldquo;check-in
-                  time&rdquo; is the one set on that hotel &mdash; so a hotel that opens its rooms at two
-                  has its deadlines move with it. The charge comes off the hold, which is the first night
-                  of every room booked, so it can never be more than that.
+                  Every hour above is the <strong>property&rsquo;s own clock</strong>. A Flexible stay that
+                  has already been charged is refunded less the same charge; its free window ends when the
+                  card is charged, a few hours before this cut-off.
                 </p>
               </div>
 
@@ -4017,6 +4043,82 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
+                  {/* ── When a Flexible stay is paid for ──
+                      The two figures that are the same at every property. The
+                      third, the cut-off itself, is each hotel's own and lives
+                      with its cancellation charges. */}
+                  <div className="rounded-xl border border-gray-200 p-4">
+                    <span className="block text-sm font-medium text-gray-700">
+                      When a Flexible stay is paid for
+                    </span>
+                    <span className="mt-0.5 block text-xs text-gray-400">
+                      Every property&rsquo;s own cut-off is under <strong>Settings &rarr; Cancellation
+                      Charges</strong> &mdash; the free-cancellation days and the hour.
+                    </span>
+
+                    <span className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <span className="block">
+                        <span className="mb-1 block text-xs font-medium text-gray-600">
+                          Hold the card inside this many days of arrival
+                        </span>
+                        <input
+                          type="number" min={1} max={90}
+                          value={terms.windowDays}
+                          onChange={e => setTerms(p => ({ ...p, windowDays: Number(e.target.value) }))}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                        />
+                      </span>
+                      <span className="block">
+                        <span className="mb-1 block text-xs font-medium text-gray-600">
+                          Charge it this many hours before the cut-off
+                        </span>
+                        <input
+                          type="number" min={0} max={72}
+                          value={terms.chargeHours}
+                          onChange={e => setTerms(p => ({ ...p, chargeHours: Number(e.target.value) }))}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                        />
+                      </span>
+                    </span>
+
+                    <span className="mt-2 block space-y-1 text-xs text-gray-400">
+                      <span className="block">
+                        <strong>Booked {terms.windowDays} days ahead or less</strong> &mdash; the bank holds the
+                        whole stay on the card, and it is charged on its own {terms.chargeHours} hour
+                        {terms.chargeHours === 1 ? '' : 's'} before the cut-off. Free cancellation ends when it
+                        is charged.
+                      </span>
+                      <span className="block">
+                        <strong>Booked further ahead</strong> &mdash; the guest leaves a card with you and is sent
+                        a payment link {terms.windowDays} days before arrival, payable until the cut-off.
+                      </span>
+                      <span className="block">
+                        <strong>Booked after that charge time</strong> &mdash; paid in full on the spot.
+                      </span>
+                    </span>
+
+                    {terms.windowDays > bankHoldDays && (
+                      <span className="mt-2 block text-xs text-amber-600">
+                        The bank keeps a hold for {bankHoldDays} days. A stay it cannot be held for that long is
+                        sent a payment link instead.
+                      </span>
+                    )}
+
+                    <span className="mt-3 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => void handleTermsSave()}
+                        disabled={termsSaving}
+                        className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+                      >
+                        {termsSaving ? 'Saving…' : 'Save'}
+                      </button>
+                      {termsMsg && (
+                        <span className={`text-xs ${termsMsg.ok ? 'text-green-600' : 'text-red-600'}`}>{termsMsg.text}</span>
+                      )}
+                    </span>
+                  </div>
+
                   {/* ── Chasing an unpaid booking ──
                       A Pay Later booking, or the Flexible rooms of a
                       part-paid one, owes money after it is made. Nothing
@@ -4052,21 +4154,10 @@ export default function SettingsPage() {
                           Press <strong>Show me what would happen</strong> below first.
                         </span>
 
-                        <span className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <span className="mt-3 grid gap-3 sm:grid-cols-3">
                           <span className="block">
                             <span className="mb-1 block text-xs font-medium text-gray-600">
-                              Email this many days before the free-cancellation deadline
-                            </span>
-                            <input
-                              type="number" min={0} max={90}
-                              value={chase.leadDays}
-                              onChange={e => setChase(p => ({ ...p, leadDays: Number(e.target.value) }))}
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                            />
-                          </span>
-                          <span className="block">
-                            <span className="mb-1 block text-xs font-medium text-gray-600">
-                              Hours the guest then has to pay
+                              Late booking: hours to pay
                             </span>
                             <input
                               type="number" min={1} max={720}
@@ -4077,7 +4168,7 @@ export default function SettingsPage() {
                           </span>
                           <span className="block">
                             <span className="mb-1 block text-xs font-medium text-gray-600">
-                              Grace on the end of that
+                              Late booking: grace after that
                             </span>
                             <input
                               type="number" min={0} max={168}
@@ -4099,34 +4190,13 @@ export default function SettingsPage() {
                           </span>
                         </span>
 
-                        {/* The deadline is the property's own: the free
-                            window comes from Cancellation Charges, which is
-                            set per hotel. So this reads as a sentence rather
-                            than a date -- there is no one date. */}
                         <span className="mt-2 block text-xs text-gray-400">
-                          A property whose free cancellation runs out 14 days before arrival writes to the
-                          guest {chase.leadDays} day{chase.leadDays === 1 ? '' : 's'} before that &mdash;
-                          {' '}{14 + chase.leadDays} days before they come &mdash; and gives them{' '}
-                          {chase.hours + chase.graceHours} hours. A booking made after that moment is written
-                          to an hour after it is made, with the same {chase.hours + chase.graceHours} hours.
-                          Either way the deadline stops {chase.minHours} hour{chase.minHours === 1 ? '' : 's'}
-                          {' '}before the guest arrives &mdash; a room given back as its guest walks in is a
-                          room nobody can sell &mdash; and a booking already inside that is left alone
-                          altogether.
-                        </span>
-
-                        {/* He asked what this figure still means now that a
-                            stay inside 24 hours cannot be booked unpaid at
-                            all. It is a fair question: on the website it is
-                            no longer what leaves a booking unchased, it is
-                            only the floor under every deadline. The bookings
-                            that still reach it come from the desk, or from a
-                            guest moving their dates closer. */}
-                        <span className="mt-2 block text-xs text-gray-400">
-                          A guest cannot book this close unpaid in the first place &mdash; see the box
-                          below &mdash; so on the website this figure is simply the floor under every
-                          deadline. What still reaches it is a booking your own desk left to pay later,
-                          or one whose guest moved their dates nearer afterwards.
+                          The link goes {terms.windowDays} days before arrival and is payable until the
+                          property&rsquo;s own cut-off. The three figures above are only for a booking whose
+                          cut-off has already gone when the link is sent &mdash; one your desk wrote down
+                          late, or a card the bank refused at the last moment. It gets{' '}
+                          {chase.hours + chase.graceHours} hours, never later than {chase.minHours} hour
+                          {chase.minHours === 1 ? '' : 's'} before arrival.
                         </span>
 
                         <span className="mt-3 block">
@@ -4203,7 +4273,7 @@ export default function SettingsPage() {
                                     {row.bookingRef} &middot; {row.hotelName} &middot; arrives {row.checkIn}{' '}
                                     &middot; owes {row.amountDue} &middot; pay by{' '}
                                     {row.payBy ? new Date(row.payBy).toLocaleString() : '—'}
-                                    {row.late ? ' (booked inside the window)' : ''}
+                                    {row.late ? ' (cut-off already gone)' : ''}
                                   </span>
                                 ))}
                                 {(chasePreview.close || []).slice(0, 10).map(row => (
@@ -4219,70 +4289,6 @@ export default function SettingsPage() {
                         )}
                       </span>
                     </div>
-                  </div>
-
-                  {/* ── Too close to arrival to pay later ──
-                      Its own box on purpose. Everything above needs days to
-                      work -- an email, 48 hours, a cancellation -- and a
-                      booking made the night before arrival has none of them.
-                      This is the rule that keeps such a booking from ever
-                      being taken unpaid, and it is deliberately *not* tied
-                      to the switch above: it exists because the chase cannot
-                      reach that close in, so switching the chase off must
-                      not switch this off with it. */}
-                  <div className="rounded-xl border border-gray-200 p-4">
-                    <span className="block text-sm font-medium text-gray-700">
-                      Stays this close to arrival are paid for today
-                    </span>
-                    <span className="mt-0.5 block text-xs text-gray-400">
-                      <strong>Pay later</strong> is not offered on a booking made right before the stay
-                      begins &mdash; there is no time to write to the guest, wait for the money and still
-                      resell the room. A <strong>Flexible</strong> room inside this window is charged with
-                      the rest of the booking, and the guest is told why on the payment step. The booking
-                      itself is never refused.
-                    </span>
-
-                    <span className="mt-3 block max-w-xs">
-                      <span className="mb-1 block text-xs font-medium text-gray-600">
-                        Hours before arrival (0 switches this off)
-                      </span>
-                      <input
-                        type="number" min={0} max={720}
-                        value={chase.prepayHours}
-                        onChange={e => setChase(p => ({ ...p, prepayHours: Number(e.target.value) }))}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                      />
-                    </span>
-
-                    <span className="mt-2 block text-xs text-gray-400">
-                      {chase.prepayHours > 0 ? (
-                        <>
-                          A guest booking a stay that starts within{' '}
-                          {chase.prepayHours === 24
-                            ? 'the next day'
-                            : `${chase.prepayHours} hour${chase.prepayHours === 1 ? '' : 's'}`}{' '}
-                          pays in full, whatever rate they picked. This applies whether or not the setting
-                          above is switched on. Your own desk is not bound by it &mdash; a booking written
-                          here can still be left to pay later if that is what you agreed.
-                        </>
-                      ) : (
-                        <>
-                          Switched off: a <strong>Flexible</strong> room can be booked unpaid for a stay
-                          starting tonight, and nothing will chase it in time.
-                        </>
-                      )}
-                    </span>
-
-                    <span className="mt-3 flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => void handleChaseSave(chase)}
-                        disabled={chaseSaving}
-                        className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
-                      >
-                        {chaseSaving ? 'Saving…' : 'Save'}
-                      </button>
-                    </span>
                   </div>
 
                   <div className="rounded-xl border border-gray-200 p-4">

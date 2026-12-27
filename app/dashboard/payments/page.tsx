@@ -35,13 +35,6 @@ function fmtDate(s: string) {
   return new Date(s).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-function methodLabel(method: string) {
-  if (!method) return 'Unknown'
-  if (method === 'now') return 'Pay Now'
-  if (method === 'hotel') return 'Pay at Hotel'
-  return method
-}
-
 function methodIcon(method: string) {
   if (method === 'hotel') return <BanknotesIcon className="h-4 w-4 text-green-500" />
   return <CreditCardIcon className="h-4 w-4 text-blue-500" />
@@ -139,9 +132,7 @@ export default function PaymentsPage() {
   const filtered = methodFilter === 'all'
     ? bookings
     : bookings.filter(b => {
-        if (methodFilter === 'now') return b.paymentMethod === 'now'
-        if (methodFilter === 'hotel') return b.paymentMethod === 'hotel'
-        return true
+        return b.paymentMethod === methodFilter
       })
 
   const paid = bookings.filter(b => b.paymentStatus === 'PAID')
@@ -245,6 +236,9 @@ export default function PaymentsPage() {
           >
             <option value="all">All Methods</option>
             <option value="now">Pay Now</option>
+            <option value="hold">Card pre-authorised</option>
+            <option value="later">Pay later</option>
+            <option value="partial">Part paid</option>
             <option value="hotel">Pay at Hotel</option>
           </select>
           <button type="submit" className="px-4 py-2 text-sm font-medium bg-primary-600 text-white rounded-lg hover:bg-primary-700">
@@ -284,7 +278,7 @@ export default function PaymentsPage() {
                   <td className="px-5 py-3.5 whitespace-nowrap">
                     <div className="flex items-center gap-1.5 text-sm text-gray-700">
                       {methodIcon(b.paymentMethod)}
-                      {methodLabel(b.paymentMethod)}
+                      {b.paymentLabel || b.paymentMethod || 'Unknown'}
                     </div>
                   </td>
                   <td className="px-5 py-3.5 whitespace-nowrap">
@@ -380,7 +374,7 @@ export default function PaymentsPage() {
                   ? [[`Coupon${selected.couponCode ? ` ${selected.couponCode}` : ''}`, fmtCurrency(Number(selected.couponAmount))] as [string, string]]
                   : []),
                 ['Total', fmtCurrency(selected.total)],
-                ['Payment Method', methodLabel(selected.paymentMethod)],
+                ['Payment Method', selected.paymentLabel || selected.paymentMethod || 'Unknown'],
                 ['Payment Status', selected.paymentStatus],
                 ['Booking Status', selected.status],
                 ['Date', fmtDate(selected.createdAt)],
