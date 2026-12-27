@@ -92,7 +92,9 @@ const CARDS = [
     ring: 'ring-violet-500',
     count: (t: DeskToday) => t.booked,
     sub: (t: DeskToday) =>
-      t.booked === 0 ? 'Nothing taken yet' : `${formatMoney(t.bookedAmount)} taken`,
+      // What the stays are worth, not money received: some of it is only held
+      // on a card or still owed.
+      t.booked === 0 ? 'No bookings yet' : `Worth ${formatMoney(t.bookedAmount)}`,
   },
 ]
 

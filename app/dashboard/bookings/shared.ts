@@ -168,3 +168,22 @@ export function partyParts(party: RoomParty, adultMinAge = 13) {
       : null,
   ].filter(Boolean) as { kind: 'adults' | 'older' | 'underSix'; count: number; text: string }[]
 }
+
+/** How a booking is paid for and where that stands, on one line.
+ *
+ *  The label is the server's and already says what is held, owed or let go.
+ *  The status only adds whether the money is in. On a cancelled booking that
+ *  was never paid there is nothing left to wait for, so nothing is added:
+ *  "Card hold released · PENDING" read as if the bank still had work to do. */
+export function paymentLine(b: {
+  status: string
+  paymentStatus: string
+  paymentMethod?: string | null
+  paymentLabel?: string | null
+}): string {
+  const standing: Record<string, string> = {
+    PAID: 'Paid',
+    PENDING: b.status === 'CANCELLED' ? '' : 'Not paid yet',
+  }
+  return [b.paymentLabel || b.paymentMethod, standing[b.paymentStatus]].filter(Boolean).join(' · ')
+}

@@ -9,6 +9,7 @@ import {
 } from '@heroicons/react/24/outline'
 import { fetchAdminInvoices, InvoiceRecord } from '../../../lib/api'
 import { formatMoney } from '../../../lib/currency'
+import { paymentLine } from '../bookings/shared'
 
 const INVOICE_STATUS_COLORS: Record<string, string> = {
   ISSUED: 'bg-blue-100 text-blue-700',
@@ -246,7 +247,7 @@ export default function InvoicesPage() {
                 </div>
                 <div className="flex justify-between text-xs text-gray-400 pt-1">
                   <span>Payment</span>
-                  <span>{b.paymentLabel || b.paymentMethod} · {b.paymentStatus}</span>
+                  <span>{paymentLine(b)}</span>
                 </div>
               </div>
 

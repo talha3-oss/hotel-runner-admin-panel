@@ -29,7 +29,7 @@ import {
 import {
   STATUS_COLORS, STATUS_LABELS, STATUS_DOTS, STATUS_BORDERS, STATUS_ORDER,
   RT_LABELS, RT_COLORS, RT_HINTS, API_BASE_URL,
-  fmtDate, partyPerRoom, partyLabel, partyParts, RoomParty,
+  fmtDate, partyPerRoom, partyLabel, partyParts, paymentLine, RoomParty,
 } from '../shared'
 
 const fmt = formatMoney
@@ -1094,7 +1094,7 @@ export default function BookingPage() {
               )}
 
               <p className="pt-1 text-xs text-gray-400">
-                {booking.paymentLabel || booking.paymentMethod} · {booking.paymentStatus}
+                {paymentLine(booking)}
               </p>
 
               {/* Only where the money cannot have been taken by the
@@ -1249,20 +1249,23 @@ export default function BookingPage() {
                               whom to chase and what to take off a part-paid
                               booking, and until now it said only what the
                               rooms cost. */}
-                          <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                              roomPaid(room) ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
-                            }`}
-                            title={
-                              roomPaid(room)
-                                ? 'The money for this room is in'
-                                : room.prepaid === false
-                                  ? 'Sold on a Flexible rate, so it was not charged when the booking was made'
-                                  : 'Nothing has been taken for this booking yet'
-                            }
-                          >
-                            {roomPaid(room) ? 'Paid' : 'Unpaid'}
-                          </span>
+                          {/* A cancelled room nobody paid for is owed by nobody. */}
+                          {(roomPaid(room) || booking.status !== 'CANCELLED') && (
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                roomPaid(room) ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
+                              }`}
+                              title={
+                                roomPaid(room)
+                                  ? 'The money for this room is in'
+                                  : room.prepaid === false
+                                    ? 'Sold on a Flexible rate, so it was not charged when the booking was made'
+                                    : 'Nothing has been taken for this booking yet'
+                              }
+                            >
+                              {roomPaid(room) ? 'Paid' : 'Unpaid'}
+                            </span>
+                          )}
                         </p>
                         {plan?.planName && (
                           <p className="mt-1 flex items-center gap-2 text-xs text-gray-400">
