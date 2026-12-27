@@ -3298,7 +3298,7 @@ export default function SettingsPage() {
                 <p className="mt-2 text-xs">
                   Every hour above is the <strong>property&rsquo;s own clock</strong>. A Flexible stay that
                   has already been charged is refunded less the same charge; its free window ends when the
-                  card is charged, a few hours before this cut-off.
+                  card is charged.
                 </p>
               </div>
 
@@ -4084,8 +4084,9 @@ export default function SettingsPage() {
                     <span className="mt-2 block space-y-1 text-xs text-gray-400">
                       <span className="block">
                         <strong>Booked {terms.windowDays} days ahead or less</strong> &mdash; the bank holds the
-                        whole stay on the card, and it is charged on its own {terms.chargeHours} hour
-                        {terms.chargeHours === 1 ? '' : 's'} before the cut-off. Free cancellation ends when it
+                        whole stay on the card, and it is charged on its own{' '}
+                        {terms.chargeHours === 0 ? 'at' : `${terms.chargeHours} hour${terms.chargeHours === 1 ? '' : 's'} before`} the
+                        cut-off. Free cancellation ends when it
                         is charged.
                       </span>
                       <span className="block">
@@ -4154,49 +4155,12 @@ export default function SettingsPage() {
                           Press <strong>Show me what would happen</strong> below first.
                         </span>
 
-                        <span className="mt-3 grid gap-3 sm:grid-cols-3">
-                          <span className="block">
-                            <span className="mb-1 block text-xs font-medium text-gray-600">
-                              Late booking: hours to pay
-                            </span>
-                            <input
-                              type="number" min={1} max={720}
-                              value={chase.hours}
-                              onChange={e => setChase(p => ({ ...p, hours: Number(e.target.value) }))}
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                            />
-                          </span>
-                          <span className="block">
-                            <span className="mb-1 block text-xs font-medium text-gray-600">
-                              Late booking: grace after that
-                            </span>
-                            <input
-                              type="number" min={0} max={168}
-                              value={chase.graceHours}
-                              onChange={e => setChase(p => ({ ...p, graceHours: Number(e.target.value) }))}
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                            />
-                          </span>
-                          <span className="block">
-                            <span className="mb-1 block text-xs font-medium text-gray-600">
-                              Stop this many hours before arrival
-                            </span>
-                            <input
-                              type="number" min={0} max={168}
-                              value={chase.minHours}
-                              onChange={e => setChase(p => ({ ...p, minHours: Number(e.target.value) }))}
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                            />
-                          </span>
-                        </span>
-
-                        <span className="mt-2 block text-xs text-gray-400">
+                        <span className="mt-3 block text-xs text-gray-500">
                           The link goes {terms.windowDays} days before arrival and is payable until the
-                          property&rsquo;s own cut-off. The three figures above are only for a booking whose
-                          cut-off has already gone when the link is sent &mdash; one your desk wrote down
-                          late, or a card the bank refused at the last moment. It gets{' '}
-                          {chase.hours + chase.graceHours} hours, never later than {chase.minHours} hour
-                          {chase.minHours === 1 ? '' : 's'} before arrival.
+                          property&rsquo;s own cut-off. <strong>Nobody gets longer than that.</strong> A held
+                          card the bank refuses at the cut-off is an unpaid booking too, and its room is
+                          released straight away. A booking your desk makes or moves after the cut-off is
+                          left to you.
                         </span>
 
                         <span className="mt-3 block">
@@ -4273,7 +4237,6 @@ export default function SettingsPage() {
                                     {row.bookingRef} &middot; {row.hotelName} &middot; arrives {row.checkIn}{' '}
                                     &middot; owes {row.amountDue} &middot; pay by{' '}
                                     {row.payBy ? new Date(row.payBy).toLocaleString() : '—'}
-                                    {row.late ? ' (cut-off already gone)' : ''}
                                   </span>
                                 ))}
                                 {(chasePreview.close || []).slice(0, 10).map(row => (

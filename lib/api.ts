@@ -852,12 +852,6 @@ export async function saveHotelCancellationPolicy(
 // backlog of unpaid stays that have never been chased.
 export interface PaymentChaseSettings {
   on: boolean
-  /** For a booking whose cut-off has already gone: how long it gets. */
-  hours: number
-  /** And the grace on the end of that. */
-  graceHours: number
-  /** Closer to arrival than this and the booking is left to the desk. */
-  minHours: number
   /** Whether the deadline closes the booking, or only shuts the Pay button. */
   cancelOn: boolean
 }
@@ -877,7 +871,6 @@ export interface PaymentChaseRow {
   paymentMethod: string
   emailAt?: string
   payBy?: string | null
-  late?: boolean
 }
 
 export interface PaymentChasePreview {
@@ -895,9 +888,6 @@ export interface PaymentChasePreview {
 
 export const DEFAULT_PAYMENT_CHASE: PaymentChaseSettings = {
   on: false,
-  hours: 48,
-  graceHours: 5,
-  minHours: 6,
   cancelOn: true,
 }
 
@@ -1757,6 +1747,8 @@ export interface BookingRecord {
     on: boolean
     sent?: boolean
     noAccount?: boolean
+    /** The cut-off had gone before a link could be sent. */
+    tooLate?: boolean
     emailAt?: string
     payBy?: string | null
   } | null

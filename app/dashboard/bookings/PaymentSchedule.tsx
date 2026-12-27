@@ -63,7 +63,7 @@ export default function PaymentSchedule({ booking, onChanged }: {
 
       {!card?.chargeAt && card?.problem && owing && (
         <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
-          The card could not be charged: {card.problem} The guest is asked to pay by link instead.
+          The card could not be charged: {card.problem} The booking is unpaid and is released at its cut-off.
         </p>
       )}
 
@@ -73,7 +73,9 @@ export default function PaymentSchedule({ booking, onChanged }: {
             <p>No payment link goes to this guest: it is switched off under Settings &rarr; Payments.</p>
           ) : chase.noAccount ? (
             <p>This guest has no account, so they cannot pay online. No link is sent and nothing is cancelled &mdash; please ring them.</p>
-          ) : chase.sent && chase.payBy ? (
+          ) : chase.tooLate ? (
+            <p>The cut-off for these dates has already passed, so no link is sent and nothing is cancelled &mdash; please collect this one yourself.</p>
+          ) : chase.payBy && !chase.emailAt ? (
             <p>
               {new Date(chase.payBy) < new Date()
                 ? <>The time to pay ran out on <strong>{when(chase.payBy)}</strong>. Their payment page is closed.</>
