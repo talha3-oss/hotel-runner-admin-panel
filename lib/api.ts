@@ -845,7 +845,8 @@ export async function saveHotelCancellationPolicy(
 //
 // A Pay Later booking, or the Flexible rooms of a part-paid one, is written
 // to once, as many days before arrival as PaymentTerms says, and what is not
-// paid for by the property's own cut-off goes back on sale.
+// paid for by the property's own cut-off goes back on sale. One reminder goes
+// a few days before that.
 //
 // Off until somebody switches it on. It is the one sweep in this system that
 // cancels bookings of its own accord, and the day it arrives there is a
@@ -854,6 +855,8 @@ export interface PaymentChaseSettings {
   on: boolean
   /** Whether the deadline closes the booking, or only shuts the Pay button. */
   cancelOn: boolean
+  /** Days before the cut-off an unpaid guest is reminded. Nought is never. */
+  reminderDays: number
 }
 
 export interface PaymentChaseResult {
@@ -889,6 +892,7 @@ export interface PaymentChasePreview {
 export const DEFAULT_PAYMENT_CHASE: PaymentChaseSettings = {
   on: false,
   cancelOn: true,
+  reminderDays: 4,
 }
 
 export async function fetchPaymentChase(token: string): Promise<PaymentChaseResult> {
@@ -1751,6 +1755,9 @@ export interface BookingRecord {
     tooLate?: boolean
     emailAt?: string
     payBy?: string | null
+    /** When the reminder goes, or went. Neither when none is due. */
+    remindAt?: string | null
+    remindedAt?: string | null
   } | null
   hotelTimeZone?: string
   /** PAID, PENDING, or PARTIAL — some of the stay paid for and some not. */

@@ -4139,14 +4139,14 @@ export default function SettingsPage() {
                           Ask guests for the money a booking still owes
                         </span>
                         <span className="mt-0.5 block text-xs text-gray-400">
-                          One email to a guest whose booking is confirmed and not paid for &mdash; a
+                          A payment link to a guest whose booking is confirmed and not paid for &mdash; a
                           <strong> Pay later</strong> booking, or the <strong>Flexible</strong> rooms of a
                           part-paid one. It carries a button straight to the payment on their own booking
                           page. Pay at Hotel is never chased: its money is taken at your desk against a hold.
                           Neither is a guest who never opened an account &mdash; they have no way to sign in
                           and pay, so nothing is sent to them and nothing of theirs is ever cancelled.
-                          The wording is yours, under <strong>Settings &rarr; Emails &rarr; Payment still to
-                          be made</strong>.
+                          The wording is yours, under <strong>Settings &rarr; Emails</strong>:{' '}
+                          <strong>Payment still to be made</strong> and <strong>Payment reminder</strong>.
                         </span>
 
                         <span className="mt-3 block rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -4161,6 +4161,23 @@ export default function SettingsPage() {
                           card the bank refuses at the cut-off is an unpaid booking too, and its room is
                           released straight away. A booking your desk makes or moves after the cut-off is
                           left to you.
+                        </span>
+
+                        <span className="mt-3 block">
+                          <label htmlFor="chase-reminder-days" className="mb-1 block text-sm text-gray-600">
+                            Remind a guest who has not paid this many days before the cut-off
+                          </label>
+                          <input
+                            id="chase-reminder-days"
+                            type="number" min={0} max={20}
+                            value={chase.reminderDays}
+                            onChange={e => setChase(p => ({ ...p, reminderDays: Number(e.target.value) }))}
+                            className="w-28 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                          />
+                          <span className="mt-1 block text-xs text-gray-400">
+                            Sent once. 0 sends none. A guest whose link went less than a day before this
+                            gets no reminder &mdash; the link itself has only just arrived.
+                          </span>
                         </span>
 
                         <span className="mt-3 block">

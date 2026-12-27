@@ -89,6 +89,11 @@ export default function PaymentSchedule({ booking, onChanged }: {
               <strong>{when(chase.payBy)}</strong>. Not paid by then, the unpaid rooms go back on sale.
             </p>
           ) : null}
+          {chase.remindedAt ? (
+            <p className="mt-1">Reminder sent on <strong>{when(chase.remindedAt)}</strong>.</p>
+          ) : chase.remindAt ? (
+            <p className="mt-1">If still unpaid, a reminder goes on <strong>{when(chase.remindAt)}</strong>.</p>
+          ) : null}
           <p className="mt-1 text-[11px] text-amber-700">Hotel time.</p>
         </div>
       )}
