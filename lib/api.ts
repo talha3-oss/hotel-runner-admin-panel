@@ -1773,6 +1773,18 @@ export interface BookingRecord {
    *  rooms that were never paid for go back on sale -- see
    *  services/paymentChase in the backend. */
   paymentDueAt?: string | null
+  /** Rooms that went back on sale because nobody paid for them in time.
+   *  `whole` is the booking itself being cancelled for it. */
+  unpaidReleases?: {
+    at: string
+    payBy: string | null
+    owed: number
+    whole: boolean
+    rooms: {
+      id: string | null; name: string; ratePlan: string | null; claytonRate: number
+      party: { adults?: number; underSix?: number; olderChildren?: number } | null
+    }[]
+  }[] | null
   /** The guest paying off the rest from their own booking page, when they
    *  have. Kept apart from paymentRef, which is the first payment. */
   balancePaymentRef?: string | null

@@ -366,6 +366,17 @@ export default function BookingPage() {
     return () => { live = false }
   }, [booking?.hotelId])
 
+  // Rooms taken off for want of a payment, and the booking itself where that
+  // is why it is cancelled.
+  const releases = Array.isArray(booking?.unpaidReleases) ? booking!.unpaidReleases : []
+  const cancelledUnpaid = booking?.status === 'CANCELLED' ? releases.find((r) => r.whole) : undefined
+  const releasedRooms = releases.filter((r) => !r.whole).flatMap((r) => r.rooms.map((room) => ({ ...room, payBy: r.payBy })))
+  const hotelWhen = (at: string) =>
+    new Date(at).toLocaleString('en-GB', {
+      timeZone: booking?.hotelTimeZone || 'Asia/Amman',
+      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    })
+
   const planOf = (roomId: string) => roomOptions.find((r) => r.id === roomId)
 
   const rooms = Array.isArray(booking?.rooms)
@@ -1230,6 +1241,12 @@ export default function BookingPage() {
               ) : null
             }
           >
+            {cancelledUnpaid && (
+              <p className="mb-3 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+                Cancelled automatically: {fmt(cancelledUnpaid.owed)} was not paid
+                {cancelledUnpaid.payBy && <> by <strong>{hotelWhen(cancelledUnpaid.payBy)}</strong> (hotel time)</>}.
+              </p>
+            )}
             {rooms.length === 0 ? (
               <p className="text-sm text-gray-400">No rooms on this booking.</p>
             ) : (
@@ -1291,6 +1308,38 @@ export default function BookingPage() {
                           </span>
                         )}
                       </p>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            {releasedRooms.length > 0 && (
+              <div className="mt-4 border-t border-gray-200 pt-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">No longer on this booking</p>
+                {releasedRooms.map((room, i) => {
+                  const people = room.party
+                    ? (room.party.adults || 0) + (room.party.underSix || 0) + (room.party.olderChildren || 0)
+                    : 0
+                  return (
+                    <div key={i} className="mt-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
+                      <div className="min-w-0 flex-1">
+                        <p className="flex flex-wrap items-center gap-2 text-sm text-gray-500">
+                          <BedDouble className="h-4 w-4 shrink-0 text-gray-400" />
+                          <span className="line-through">{room.name}</span>
+                          <span className="shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700">
+                            Cancelled &mdash; not paid
+                          </span>
+                        </p>
+                        <p className="mt-1 text-xs text-gray-400">
+                          {[
+                            room.ratePlan,
+                            people > 0 ? `${people} ${people === 1 ? 'person' : 'people'}` : null,
+                            room.payBy ? `payment was due ${hotelWhen(room.payBy)} (hotel time)` : null,
+                          ].filter(Boolean).join(' · ')}
+                        </p>
+                      </div>
+                      <p className="whitespace-nowrap text-sm text-gray-400">{fmt(room.claytonRate)} / night</p>
                     </div>
                   )
                 })}
