@@ -16,6 +16,7 @@ import TodayAtTheDesk, { DeskToday, DeskView } from '../../../components/TodayAt
 import { formatMoney } from '../../../lib/currency'
 import { STATUS_COLORS, PAYMENT_COLORS, RT_LABELS, RT_COLORS, RT_HINTS } from './shared'
 import BookingsCalendar, { dayKey, monthWindow } from './BookingsCalendar'
+import Allow from '../../../components/Allow'
 
 const fmt = formatMoney
 
@@ -252,13 +253,15 @@ export default function BookingsPage() {
         </div>
 
         <div className="flex items-center gap-3">
-        <Link
-          href="/dashboard/bookings/new"
-          className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700"
-        >
-          <PlusIcon className="h-4 w-4" />
-          New booking
-        </Link>
+        <Allow to="write" module="bookings">
+          <Link
+            href="/dashboard/bookings/new"
+            className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700"
+          >
+            <PlusIcon className="h-4 w-4" />
+            New booking
+          </Link>
+        </Allow>
 
         <div className="inline-flex overflow-hidden rounded-md border border-gray-200 bg-white">
           <button
@@ -478,16 +481,18 @@ export default function BookingsPage() {
                             out" after, and is simply absent once the stay
                             is over or the booking is off. */}
                         {nextStopFor(b.status) && (
-                          <button
-                            type="button"
-                            disabled={moving === b.id}
-                            onClick={() => moveTo(b, nextStopFor(b.status))}
-                            className="rounded border border-gray-200 px-2 py-1 text-xs font-medium text-gray-600 transition-colors hover:border-primary-300 hover:text-primary-700 disabled:opacity-40"
-                          >
-                            {moving === b.id
-                              ? '…'
-                              : nextStopFor(b.status) === 'CHECKED_IN' ? 'Check in' : 'Check out'}
-                          </button>
+                          <Allow to="update" module="bookings">
+                            <button
+                              type="button"
+                              disabled={moving === b.id}
+                              onClick={() => moveTo(b, nextStopFor(b.status))}
+                              className="rounded border border-gray-200 px-2 py-1 text-xs font-medium text-gray-600 transition-colors hover:border-primary-300 hover:text-primary-700 disabled:opacity-40"
+                            >
+                              {moving === b.id
+                                ? '…'
+                                : nextStopFor(b.status) === 'CHECKED_IN' ? 'Check in' : 'Check out'}
+                            </button>
+                          </Allow>
                         )}
                         {/* The other thing that can happen to a guest the
                             desk is waiting for. It marks the record and
@@ -496,26 +501,30 @@ export default function BookingsPage() {
                             stay keeps its payment and a hold is settled
                             from Payments, deliberately by hand. */}
                         {nextStopFor(b.status) === 'CHECKED_IN' && (
-                          <button
-                            type="button"
-                            disabled={moving === b.id}
-                            onClick={() => moveTo(b, 'NO_SHOW')}
-                            title="The guest never arrived. Marks the booking only — no charge, no refund."
-                            className="rounded border border-gray-200 px-2 py-1 text-xs font-medium text-gray-500 transition-colors hover:border-amber-300 hover:text-amber-700 disabled:opacity-40"
-                          >
-                            No show
-                          </button>
+                          <Allow to="update" module="bookings">
+                            <button
+                              type="button"
+                              disabled={moving === b.id}
+                              onClick={() => moveTo(b, 'NO_SHOW')}
+                              title="The guest never arrived. Marks the booking only — no charge, no refund."
+                              className="rounded border border-gray-200 px-2 py-1 text-xs font-medium text-gray-500 transition-colors hover:border-amber-300 hover:text-amber-700 disabled:opacity-40"
+                            >
+                              No show
+                            </button>
+                          </Allow>
                         )}
                         {/* The same page with its editor already open. A
                             cancelled booking has nothing to change. */}
                         {b.status !== 'CANCELLED' && (
-                          <Link
-                            href={`/dashboard/bookings/${encodeURIComponent(b.bookingRef)}?edit=1`}
-                            className="text-gray-400 transition-colors hover:text-primary-600"
-                            title="Change this booking"
-                          >
-                            <PencilSquareIcon className="h-5 w-5" />
-                          </Link>
+                          <Allow to="update" module="bookings">
+                            <Link
+                              href={`/dashboard/bookings/${encodeURIComponent(b.bookingRef)}?edit=1`}
+                              className="text-gray-400 transition-colors hover:text-primary-600"
+                              title="Change this booking"
+                            >
+                              <PencilSquareIcon className="h-5 w-5" />
+                            </Link>
+                          </Allow>
                         )}
                       </div>
                     </td>

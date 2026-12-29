@@ -18,6 +18,7 @@ import {
   fetchHotels, updateHotel, Hotel, galleryThumbUrl,
 } from '../../../lib/api'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow from '../../../components/Allow'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -473,21 +474,29 @@ function SectionCard({ section, onEdit, onDelete, onMove, canMoveUp, canMoveDown
               being able to change it without opening the editor and typing a
               number. */}
           <div className="flex overflow-hidden rounded-md border border-gray-300">
-            <button type="button" title="Move up" disabled={!canMoveUp || moving} onClick={() => onMove(-1)}
-              className="px-2 py-1.5 text-gray-500 hover:bg-gray-50 disabled:opacity-25">
-              <ArrowUpIcon className="h-3.5 w-3.5" />
-            </button>
-            <button type="button" title="Move down" disabled={!canMoveDown || moving} onClick={() => onMove(1)}
-              className="border-l border-gray-300 px-2 py-1.5 text-gray-500 hover:bg-gray-50 disabled:opacity-25">
-              <ArrowDownIcon className="h-3.5 w-3.5" />
-            </button>
+            <Allow to="update" module="homepage">
+              <button type="button" title="Move up" disabled={!canMoveUp || moving} onClick={() => onMove(-1)}
+                className="px-2 py-1.5 text-gray-500 hover:bg-gray-50 disabled:opacity-25">
+                <ArrowUpIcon className="h-3.5 w-3.5" />
+              </button>
+            </Allow>
+            <Allow to="update" module="homepage">
+              <button type="button" title="Move down" disabled={!canMoveDown || moving} onClick={() => onMove(1)}
+                className="border-l border-gray-300 px-2 py-1.5 text-gray-500 hover:bg-gray-50 disabled:opacity-25">
+                <ArrowDownIcon className="h-3.5 w-3.5" />
+              </button>
+            </Allow>
           </div>
-          <button onClick={onEdit} className="flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-            <PencilIcon className="h-3.5 w-3.5" /> Edit
-          </button>
-          <button onClick={onDelete} className="inline-flex items-center justify-center rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 transition-colors">
-            <TrashIcon className="h-3.5 w-3.5" />
-          </button>
+          <Allow to="update" module="homepage">
+            <button onClick={onEdit} className="flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors">
+              <PencilIcon className="h-3.5 w-3.5" /> Edit
+            </button>
+          </Allow>
+          <Allow to="delete" module="homepage">
+            <button onClick={onDelete} className="inline-flex items-center justify-center rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 transition-colors">
+              <TrashIcon className="h-3.5 w-3.5" />
+            </button>
+          </Allow>
         </div>
       </div>
     </div>
@@ -1137,12 +1146,14 @@ export default function HomepagePage() {
           <p className="mt-1 text-sm text-gray-500">Manage homepage sections, navigation menu, and footer.</p>
         </div>
         <div className="flex gap-2">
-          {tab === 'sections' && <button onClick={openCreate} className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 transition-colors"><PlusIcon className="h-4 w-4" /> Add Section</button>}
+          {tab === 'sections' && <Allow to="write" module="homepage"><button onClick={openCreate} className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 transition-colors"><PlusIcon className="h-4 w-4" /> Add Section</button></Allow>}
           {tab === 'nav' && <>
             <button onClick={() => openNavCreate([])} className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors"><PlusIcon className="h-4 w-4" /> Add Link</button>
-            <button onClick={saveNav} disabled={navSaving} className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50 transition-colors">{navSaving ? 'Saving…' : 'Save Menu'}</button>
+            <Allow to="update" module="homepage">
+              <button onClick={saveNav} disabled={navSaving} className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50 transition-colors">{navSaving ? 'Saving…' : 'Save Menu'}</button>
+            </Allow>
           </>}
-          {tab === 'footer' && <button onClick={saveFooter} disabled={footerSaving} className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50 transition-colors">{footerSaving ? 'Saving…' : 'Save Footer'}</button>}
+          {tab === 'footer' && <Allow to="update" module="homepage"><button onClick={saveFooter} disabled={footerSaving} className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50 transition-colors">{footerSaving ? 'Saving…' : 'Save Footer'}</button></Allow>}
         </div>
       </div>
 
@@ -1153,13 +1164,17 @@ export default function HomepagePage() {
       {tab === 'footer' && footerDirty && !footerSaving && (
         <div className="flex items-center justify-between rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <span>⚠ You have unsaved changes — click <strong>Save Footer</strong> to publish them to the site.</span>
-          <button onClick={saveFooter} className="ml-4 flex-shrink-0 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 transition-colors">Save Footer</button>
+          <Allow to="update" module="homepage">
+            <button onClick={saveFooter} className="ml-4 flex-shrink-0 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 transition-colors">Save Footer</button>
+          </Allow>
         </div>
       )}
       {tab === 'nav' && navDirty && !navSaving && (
         <div className="flex items-center justify-between rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <span>⚠ You have unsaved changes — click <strong>Save Menu</strong> to publish them to the site.</span>
-          <button onClick={saveNav} className="ml-4 flex-shrink-0 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 transition-colors">Save Menu</button>
+          <Allow to="update" module="homepage">
+            <button onClick={saveNav} className="ml-4 flex-shrink-0 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 transition-colors">Save Menu</button>
+          </Allow>
         </div>
       )}
       {tab === 'sections' && (

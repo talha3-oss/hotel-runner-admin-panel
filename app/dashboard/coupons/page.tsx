@@ -13,6 +13,7 @@ import {
   updateAdminCoupon,
 } from '../../../lib/api'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow from '../../../components/Allow'
 
 type FormState = CouponPayload & { id: string; maxUses: number | null }
 
@@ -156,13 +157,15 @@ export default function CouponsPage() {
           <h1 className="text-2xl font-bold text-gray-900">Coupons</h1>
           <p className="mt-1 text-sm text-gray-500">Create and manage discount coupon codes for guests.</p>
         </div>
-        <button
-          onClick={openCreate}
-          className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 transition-colors"
-        >
-          <PlusIcon className="h-4 w-4" />
-          New Coupon
-        </button>
+        <Allow to="write" module="coupons">
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 transition-colors"
+          >
+            <PlusIcon className="h-4 w-4" />
+            New Coupon
+          </button>
+        </Allow>
       </div>
 
       {error && <div className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
@@ -274,20 +277,24 @@ export default function CouponsPage() {
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => openEdit(coupon)}
-                          className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-                        >
-                          <PencilIcon className="h-3.5 w-3.5" /> Edit
-                        </button>
-                        <button
-                          onClick={() => handleDelete(coupon.id, coupon.code)}
-                          disabled={deletingId === coupon.id}
-                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 transition-colors disabled:opacity-40"
-                        >
-                          <TrashIcon className="h-3.5 w-3.5" />
-                          {deletingId === coupon.id ? '…' : 'Delete'}
-                        </button>
+                        <Allow to="update" module="coupons">
+                          <button
+                            onClick={() => openEdit(coupon)}
+                            className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                          >
+                            <PencilIcon className="h-3.5 w-3.5" /> Edit
+                          </button>
+                        </Allow>
+                        <Allow to="delete" module="coupons">
+                          <button
+                            onClick={() => handleDelete(coupon.id, coupon.code)}
+                            disabled={deletingId === coupon.id}
+                            className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 transition-colors disabled:opacity-40"
+                          >
+                            <TrashIcon className="h-3.5 w-3.5" />
+                            {deletingId === coupon.id ? '…' : 'Delete'}
+                          </button>
+                        </Allow>
                       </div>
                     </td>
                   </tr>

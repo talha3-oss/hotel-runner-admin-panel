@@ -30,6 +30,7 @@ import { ImageListField } from '../../../components/ImageField'
 import SeoFields, { PageSeo, EMPTY_SEO, seoFrom } from '../../../components/SeoFields'
 import { SITE_URL } from '../../../lib/siteUrl'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow from '../../../components/Allow'
 
 
 type GroupedRoom = {
@@ -633,13 +634,15 @@ export default function RoomsPage() {
             <h1 className="text-2xl font-bold text-gray-900">Rooms Management</h1>
             <p className="mt-1 text-sm text-gray-600">Manage hotel rooms, types, and availability</p>
           </div>
-          <button
-            onClick={openAddModal}
-            className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-md flex items-center"
-          >
-            <PlusIcon className="h-5 w-5 mr-2" />
-            Add Room
-          </button>
+          <Allow to="write" module="rooms">
+            <button
+              onClick={openAddModal}
+              className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-md flex items-center"
+            >
+              <PlusIcon className="h-5 w-5 mr-2" />
+              Add Room
+            </button>
+          </Allow>
         </div>
       </div>
 
@@ -840,35 +843,43 @@ export default function RoomsPage() {
                       chosen -- see the note above the list. */}
                   {canReorder && (
                     <div className="mr-1 flex overflow-hidden rounded-md border border-gray-300">
-                      <button
-                        type="button"
-                        title="Move up"
-                        disabled={index === 0 || movingKey !== null}
-                        onClick={() => moveRoom(group.key, -1)}
-                        className="px-1.5 py-1 text-gray-500 hover:bg-gray-50 disabled:opacity-25"
-                      >
-                        <ArrowUpIcon className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Move down"
-                        disabled={index === displayedGroups.length - 1 || movingKey !== null}
-                        onClick={() => moveRoom(group.key, 1)}
-                        className="border-l border-gray-300 px-1.5 py-1 text-gray-500 hover:bg-gray-50 disabled:opacity-25"
-                      >
-                        <ArrowDownIcon className="h-4 w-4" />
-                      </button>
+                      <Allow to="update" module="rooms">
+                        <button
+                          type="button"
+                          title="Move up"
+                          disabled={index === 0 || movingKey !== null}
+                          onClick={() => moveRoom(group.key, -1)}
+                          className="px-1.5 py-1 text-gray-500 hover:bg-gray-50 disabled:opacity-25"
+                        >
+                          <ArrowUpIcon className="h-4 w-4" />
+                        </button>
+                      </Allow>
+                      <Allow to="update" module="rooms">
+                        <button
+                          type="button"
+                          title="Move down"
+                          disabled={index === displayedGroups.length - 1 || movingKey !== null}
+                          onClick={() => moveRoom(group.key, 1)}
+                          className="border-l border-gray-300 px-1.5 py-1 text-gray-500 hover:bg-gray-50 disabled:opacity-25"
+                        >
+                          <ArrowDownIcon className="h-4 w-4" />
+                        </button>
+                      </Allow>
                     </div>
                   )}
                   <button onClick={() => handleViewGroup(group)} className="text-primary-600 hover:text-primary-800">
                     <EyeIcon className="h-5 w-5" />
                   </button>
-                  <button onClick={() => openEditModal(group)} className="text-blue-600 hover:text-blue-800">
-                    <PencilIcon className="h-5 w-5" />
-                  </button>
-                  <button onClick={() => handleDeleteGroup(group)} className="text-red-600 hover:text-red-800">
-                    <TrashIcon className="h-5 w-5" />
-                  </button>
+                  <Allow to="update" module="rooms">
+                    <button onClick={() => openEditModal(group)} className="text-blue-600 hover:text-blue-800">
+                      <PencilIcon className="h-5 w-5" />
+                    </button>
+                  </Allow>
+                  <Allow to="delete" module="rooms">
+                    <button onClick={() => handleDeleteGroup(group)} className="text-red-600 hover:text-red-800">
+                      <TrashIcon className="h-5 w-5" />
+                    </button>
+                  </Allow>
                 </div>
               </div>
             </div>
@@ -1306,15 +1317,17 @@ export default function RoomsPage() {
                 >
                   Close
                 </button>
-                <button
-                  onClick={() => {
-                    setShowRoomDetails(false)
-                    openEditModal(selectedGroup)
-                  }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-                >
-                  Edit Room
-                </button>
+                <Allow to="update" module="rooms">
+                  <button
+                    onClick={() => {
+                      setShowRoomDetails(false)
+                      openEditModal(selectedGroup)
+                    }}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                  >
+                    Edit Room
+                  </button>
+                </Allow>
               </div>
             </div>
           </div>

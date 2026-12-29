@@ -5,32 +5,30 @@ import { useRouter, usePathname } from 'next/navigation'
 import Sidebar from '../../components/Sidebar'
 import Header from '../../components/Header'
 import ConfirmProvider from '../../components/ConfirmProvider'
+import { rememberAdminUser } from '../../components/Allow'
 import { getAdminMe } from '../../lib/api'
+import { Action, Person, allows } from '../../lib/permissions'
 
-const PATH_MODULE_KEYS: { prefix: string; moduleKey: string }[] = [
-  { prefix: '/dashboard/hotels', moduleKey: 'hotels' },
-  { prefix: '/dashboard/locations', moduleKey: 'locations' },
-  { prefix: '/dashboard/pages', moduleKey: 'pages' },
-  { prefix: '/dashboard/gallery', moduleKey: 'gallery' },
-  { prefix: '/dashboard/homepage', moduleKey: 'homepage' },
-  { prefix: '/dashboard/rooms', moduleKey: 'rooms' },
-  { prefix: '/dashboard/rate-plans', moduleKey: 'ratePlans' },
-  { prefix: '/dashboard/extras', moduleKey: 'extras' },
-  { prefix: '/dashboard/bookings', moduleKey: 'bookings' },
-  { prefix: '/dashboard/coupons', moduleKey: 'coupons' },
-  { prefix: '/dashboard/faqs', moduleKey: 'faqs' },
-  { prefix: '/dashboard/blog', moduleKey: 'blog' },
-  { prefix: '/dashboard/customers', moduleKey: 'customers' },
-  { prefix: '/dashboard/payments', moduleKey: 'payments' },
-  { prefix: '/dashboard/invoices', moduleKey: 'invoices' },
-  { prefix: '/dashboard/cookies', moduleKey: 'cookies' },
-  { prefix: '/dashboard/settings', moduleKey: 'settings' },
-  { prefix: '/dashboard/team', moduleKey: 'team' },
+/** What each page takes to open. The first that matches is the one that counts,
+ *  so a page inside another comes before it. */
+const PAGES: { path: RegExp; modules: string[]; action?: Action }[] = [
+  { path: /^\/dashboard\/bookings\/new$/, modules: ['bookings'], action: 'write' },
+  { path: /^\/dashboard\/bookings(\/drafts)?$/, modules: ['bookings'] },
+  // One booking is where Payments sends people too.
+  { path: /^\/dashboard\/bookings\//, modules: ['bookings', 'payments'] },
+  ...Object.entries({
+    hotels: 'hotels', locations: 'locations', pages: 'pages', gallery: 'gallery', homepage: 'homepage',
+    navigation: 'homepage', rooms: 'rooms', 'rate-plans': 'ratePlans', rates: 'ari', extras: 'extras',
+    coupons: 'coupons', faqs: 'faqs', blog: 'blog', marketing: 'marketing', customers: 'customers',
+    payments: 'payments', invoices: 'invoices', cookies: 'cookies', settings: 'settings',
+  }).map(([page, module]) => ({ path: new RegExp(`^/dashboard/${page}(/|$)`), modules: [module] })),
 ]
 
-function getModuleKeyForPath(pathname: string): string {
-  const match = PATH_MODULE_KEYS.find((p) => pathname.startsWith(p.prefix))
-  return match ? match.moduleKey : 'dashboard'
+function mayOpen(person: Person, pathname: string): boolean {
+  if (person?.isSuperAdmin) return true
+  if (/^\/dashboard\/team(\/|$)/.test(pathname)) return false
+  const page = PAGES.find((p) => p.path.test(pathname))
+  return !page || page.modules.some((module) => allows(person, module, page.action || 'read'))
 }
 
 export default function DashboardLayout({
@@ -55,22 +53,8 @@ export default function DashboardLayout({
         return
       }
 
-      localStorage.setItem('adminUser', JSON.stringify(result.user))
-
-      const isSuperAdmin = !!result.user?.isSuperAdmin
-      const permissions: string[] = Array.isArray(result.user?.permissions) ? result.user.permissions : []
-      const moduleKey = getModuleKeyForPath(pathname)
-
-      if (isSuperAdmin) return
-
-      if (moduleKey === 'team') {
-        router.push('/dashboard')
-        return
-      }
-
-      if (moduleKey !== 'dashboard' && !permissions.includes(moduleKey)) {
-        router.push('/dashboard')
-      }
+      rememberAdminUser(result.user)
+      if (!mayOpen(result.user, pathname)) router.push('/dashboard')
     }).catch(() => {
       router.push('/auth/login')
     })

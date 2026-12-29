@@ -29,6 +29,7 @@ import {
 } from '../../../lib/api'
 import { UploadBar } from '../../../components/MediaPicker'
 import ConfirmDialog from '../../../components/ConfirmDialog'
+import Allow from '../../../components/Allow'
 
 // The address of the API is not worked out here any more. This file read
 // NEXT_PUBLIC_API_BASE_URL while every other screen in the panel reads
@@ -250,15 +251,17 @@ export default function GalleryPage() {
         </div>
 
         <div className="order-1 sm:order-2">
-          <button
-            type="button"
-            onClick={() => uploadRef.current?.click()}
-            disabled={uploading}
-            className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50 transition-colors"
-          >
-            <ArrowUpTrayIcon className="h-4 w-4" />
-            {uploading ? 'Uploading…' : 'Upload'}
-          </button>
+          <Allow to="write" module="gallery">
+            <button
+              type="button"
+              onClick={() => uploadRef.current?.click()}
+              disabled={uploading}
+              className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50 transition-colors"
+            >
+              <ArrowUpTrayIcon className="h-4 w-4" />
+              {uploading ? 'Uploading…' : 'Upload'}
+            </button>
+          </Allow>
           <input
             ref={uploadRef}
             type="file"
@@ -382,15 +385,17 @@ export default function GalleryPage() {
                 />
               )}
 
-              <button
-                type="button"
-                onClick={() => remove(file)}
-                disabled={deleting === file.name}
-                title="Delete this image"
-                className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-red-500 opacity-0 shadow transition-opacity hover:bg-white group-hover:opacity-100 disabled:opacity-50"
-              >
-                <TrashIcon className="h-4 w-4" />
-              </button>
+              <Allow to="delete" module="gallery">
+                <button
+                  type="button"
+                  onClick={() => remove(file)}
+                  disabled={deleting === file.name}
+                  title="Delete this image"
+                  className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-red-500 opacity-0 shadow transition-opacity hover:bg-white group-hover:opacity-100 disabled:opacity-50"
+                >
+                  <TrashIcon className="h-4 w-4" />
+                </button>
+              </Allow>
 
               <div className="px-2 py-1.5">
                 <p className="truncate text-[11px] text-gray-600" title={file.name}>{file.name}</p>
@@ -542,14 +547,16 @@ export default function GalleryPage() {
                 >
                   <ArrowTopRightOnSquareIcon className="h-4 w-4" /> Open full size
                 </a>
-                <button
-                  onClick={() => remove(preview)}
-                  disabled={deleting === preview.name}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
-                >
-                  <TrashIcon className="h-4 w-4" />
-                  {deleting === preview.name ? 'Deleting…' : 'Delete'}
-                </button>
+                <Allow to="delete" module="gallery">
+                  <button
+                    onClick={() => remove(preview)}
+                    disabled={deleting === preview.name}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
+                  >
+                    <TrashIcon className="h-4 w-4" />
+                    {deleting === preview.name ? 'Deleting…' : 'Delete'}
+                  </button>
+                </Allow>
               </div>
             </aside>
           </div>

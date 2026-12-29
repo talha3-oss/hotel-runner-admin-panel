@@ -14,6 +14,7 @@ import {
 } from '@heroicons/react/24/outline'
 import { fetchAllUsers, updateAdminUser, deleteAdminUser, AdminUser } from '../../../lib/api'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow from '../../../components/Allow'
 
 type EditForm = {
   firstName: string
@@ -282,21 +283,27 @@ export default function CustomersPage() {
                         <button onClick={() => { setSelectedUser(user); setShowDetails(true) }} className="text-primary-600 hover:text-primary-900" title="View">
                           <EyeIcon className="h-4 w-4" />
                         </button>
-                        <button onClick={() => openEditModal(user)} className="text-blue-600 hover:text-blue-800" title="Edit">
-                          <PencilIcon className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => handleToggleStatus(user)}
-                          title={user.status === 'ACTIVE' ? 'Deactivate' : 'Approve'}
-                          className={user.status === 'ACTIVE' ? 'text-yellow-500 hover:text-yellow-700' : 'text-green-500 hover:text-green-700'}
-                        >
-                          {user.status === 'ACTIVE'
-                            ? <XCircleIcon className="h-4 w-4" />
-                            : <CheckCircleIcon className="h-4 w-4" />}
-                        </button>
-                        <button onClick={() => handleDelete(user)} className="text-red-500 hover:text-red-700" title="Delete">
-                          <TrashIcon className="h-4 w-4" />
-                        </button>
+                        <Allow to="update" module="customers">
+                          <button onClick={() => openEditModal(user)} className="text-blue-600 hover:text-blue-800" title="Edit">
+                            <PencilIcon className="h-4 w-4" />
+                          </button>
+                        </Allow>
+                        <Allow to="update" module="customers">
+                          <button
+                            onClick={() => handleToggleStatus(user)}
+                            title={user.status === 'ACTIVE' ? 'Deactivate' : 'Approve'}
+                            className={user.status === 'ACTIVE' ? 'text-yellow-500 hover:text-yellow-700' : 'text-green-500 hover:text-green-700'}
+                          >
+                            {user.status === 'ACTIVE'
+                              ? <XCircleIcon className="h-4 w-4" />
+                              : <CheckCircleIcon className="h-4 w-4" />}
+                          </button>
+                        </Allow>
+                        <Allow to="delete" module="customers">
+                          <button onClick={() => handleDelete(user)} className="text-red-500 hover:text-red-700" title="Delete">
+                            <TrashIcon className="h-4 w-4" />
+                          </button>
+                        </Allow>
                       </div>
                     </td>
                   </tr>
@@ -357,17 +364,23 @@ export default function CustomersPage() {
             </div>
             <div className="px-6 py-4 border-t flex justify-end gap-3">
               <button onClick={() => setShowDetails(false)} className="px-4 py-2 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-200">Close</button>
-              <button
-                onClick={() => { setShowDetails(false); openEditModal(selectedUser) }}
-                className="px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
-              >Edit</button>
-              <button
-                onClick={() => handleToggleStatus(selectedUser)}
-                className={`px-4 py-2 text-sm text-white rounded ${selectedUser.status === 'ACTIVE' ? 'bg-yellow-500 hover:bg-yellow-600' : 'bg-green-600 hover:bg-green-700'}`}
-              >
-                {selectedUser.status === 'ACTIVE' ? 'Deactivate' : 'Approve'}
-              </button>
-              <button onClick={() => { handleDelete(selectedUser); setShowDetails(false) }} className="px-4 py-2 text-sm bg-red-600 text-white rounded hover:bg-red-700">Delete</button>
+              <Allow to="update" module="customers">
+                <button
+                  onClick={() => { setShowDetails(false); openEditModal(selectedUser) }}
+                  className="px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
+                >Edit</button>
+              </Allow>
+              <Allow to="update" module="customers">
+                <button
+                  onClick={() => handleToggleStatus(selectedUser)}
+                  className={`px-4 py-2 text-sm text-white rounded ${selectedUser.status === 'ACTIVE' ? 'bg-yellow-500 hover:bg-yellow-600' : 'bg-green-600 hover:bg-green-700'}`}
+                >
+                  {selectedUser.status === 'ACTIVE' ? 'Deactivate' : 'Approve'}
+                </button>
+              </Allow>
+              <Allow to="delete" module="customers">
+                <button onClick={() => { handleDelete(selectedUser); setShowDetails(false) }} className="px-4 py-2 text-sm bg-red-600 text-white rounded hover:bg-red-700">Delete</button>
+              </Allow>
             </div>
           </div>
         </div>

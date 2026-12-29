@@ -21,6 +21,7 @@ import ImageField from '../../../components/ImageField'
 import { useConfirm } from '../../../components/ConfirmProvider'
 import SeoFields, { PageSeo, EMPTY_SEO, seoFrom } from '../../../components/SeoFields'
 import { SITE_URL } from '../../../lib/siteUrl'
+import Allow from '../../../components/Allow'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -187,13 +188,15 @@ export default function BlogPage() {
           <h1 className="text-2xl font-bold text-gray-900">Blog Posts</h1>
           <p className="text-sm text-gray-500 mt-1">{posts.length} post{posts.length !== 1 ? 's' : ''} total</p>
         </div>
-        <button
-          onClick={openCreate}
-          className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm font-medium"
-        >
-          <PlusIcon className="h-4 w-4" />
-          New Post
-        </button>
+        <Allow to="write" module="blog">
+          <button
+            onClick={openCreate}
+            className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm font-medium"
+          >
+            <PlusIcon className="h-4 w-4" />
+            New Post
+          </button>
+        </Allow>
       </div>
 
       {success && (
@@ -291,21 +294,25 @@ export default function BlogPage() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => openEdit(post)}
-                        className="p-1.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors"
-                        title="Edit"
-                      >
-                        <PencilIcon className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(post.id)}
-                        disabled={deletingId === post.id}
-                        className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors disabled:opacity-40"
-                        title="Delete"
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
+                      <Allow to="update" module="blog">
+                        <button
+                          onClick={() => openEdit(post)}
+                          className="p-1.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors"
+                          title="Edit"
+                        >
+                          <PencilIcon className="h-4 w-4" />
+                        </button>
+                      </Allow>
+                      <Allow to="delete" module="blog">
+                        <button
+                          onClick={() => handleDelete(post.id)}
+                          disabled={deletingId === post.id}
+                          className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors disabled:opacity-40"
+                          title="Delete"
+                        >
+                          <TrashIcon className="h-4 w-4" />
+                        </button>
+                      </Allow>
                     </div>
                   </td>
                 </tr>

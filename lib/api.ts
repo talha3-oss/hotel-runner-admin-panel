@@ -2752,28 +2752,6 @@ export async function deleteAdminFaq(token: string, id: string) {
 
 // ── Team Management ───────────────────────────────────────────────────────────
 
-export const TEAM_MODULES = [
-  { key: 'hotels', label: 'Hotels' },
-  { key: 'locations', label: 'Countries & Locations' },
-  { key: 'homepage', label: 'Homepage Content' },
-  { key: 'pages', label: 'Pages' },
-  { key: 'gallery', label: 'Gallery' },
-  { key: 'rooms', label: 'Rooms' },
-  { key: 'ratePlans', label: 'Rate Plans' },
-  { key: 'ari', label: 'Rates & Availability' },
-  { key: 'extras', label: 'Extras' },
-  { key: 'bookings', label: 'Bookings' },
-  { key: 'coupons', label: 'Coupons' },
-  { key: 'faqs', label: 'FAQs' },
-  { key: 'blog', label: 'Blog' },
-  { key: 'marketing', label: 'Marketing' },
-  { key: 'customers', label: 'Customers' },
-  { key: 'payments', label: 'Payments' },
-  { key: 'invoices', label: 'Invoices' },
-  { key: 'cookies', label: 'Cookie Consents' },
-  { key: 'settings', label: 'Settings' },
-] as const
-
 export interface TeamMember {
   id: string
   email: string

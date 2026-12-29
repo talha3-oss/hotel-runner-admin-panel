@@ -32,6 +32,7 @@ import {
   RT_LABELS, RT_COLORS, RT_HINTS, API_BASE_URL,
   fmtDate, partyPerRoom, partyLabel, partyParts, paymentLine, RoomParty,
 } from '../shared'
+import Allow, { useCan } from '../../../../components/Allow'
 
 const fmt = formatMoney
 
@@ -43,8 +44,10 @@ const fmt = formatMoney
  *  rectangle as "Change booking", and the menu is the page's own.
  *
  *  It never reports the status it already has: see askStatus. */
-function StatusMenu({ value, disabled, onPick }: {
+function StatusMenu({ value, options, disabled, onPick }: {
   value: string
+  /** What this person may move it to. */
+  options: string[]
   disabled?: boolean
   onPick: (next: string) => void
 }) {
@@ -87,7 +90,7 @@ function StatusMenu({ value, disabled, onPick }: {
           role="listbox"
           className="absolute right-0 z-20 mt-1.5 w-44 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg"
         >
-          {STATUS_ORDER.map((option) => (
+          {options.map((option) => (
             <button
               key={option}
               type="button"
@@ -167,6 +170,7 @@ const atProperty = (iso: string, zone: string) => {
 }
 
 export default function BookingPage() {
+  const can = useCan()
   const params = useParams<{ ref: string }>()
   const router = useRouter()
   const ref = decodeURIComponent(String(params?.ref || ''))
@@ -537,6 +541,7 @@ export default function BookingPage() {
   useEffect(() => {
     if (autoEdited.current || !booking || editing) return
     if (booking.status === 'CANCELLED') return
+    if (!can('bookings', 'update')) return
     if (!new URLSearchParams(window.location.search).has('edit')) return
     // Wait for the rooms and the property's add-ons. Opening without them
     // builds the form from nothing: no room codes, so nothing matches, and
@@ -675,18 +680,25 @@ export default function BookingPage() {
         <div className="flex items-center gap-3">
           {/* One control, not a badge next to a copy of itself. It carries the
               status colour so the page still reads at a glance. */}
-          <StatusMenu value={booking.status} disabled={statusUpdating} onPick={askStatus} />
+          <StatusMenu
+            value={booking.status}
+            options={STATUS_ORDER.filter((s) => s === booking.status || can('bookings', s === 'CANCELLED' ? 'delete' : 'update'))}
+            disabled={statusUpdating}
+            onPick={askStatus}
+          />
 
           {booking.status !== 'CANCELLED' && !editing && (
-            <button
-              onClick={openEditor}
-              // border-transparent only so it stands exactly as tall as the
-              // status control beside it, which now has a real border.
-              className="inline-flex items-center gap-2 rounded-md border border-transparent bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700"
-            >
-              <Pencil className="h-4 w-4" />
-              Change booking
-            </button>
+            <Allow to="update" module="bookings">
+              <button
+                onClick={openEditor}
+                // border-transparent only so it stands exactly as tall as the
+                // status control beside it, which now has a real border.
+                className="inline-flex items-center gap-2 rounded-md border border-transparent bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700"
+              >
+                <Pencil className="h-4 w-4" />
+                Change booking
+              </button>
+            </Allow>
           )}
         </div>
       </div>
@@ -1131,7 +1143,7 @@ export default function BookingPage() {
               {/* Anything still owed can be settled here, whether or not the
                   gateway took the first half. A fully prepaid booking shows
                   nothing: its status comes from the bank. */}
-              {((!booking.paymentRef && booking.paymentMethod !== 'now') || Number(booking.amountDue) > 0) && (
+              {can('bookings', 'update') && ((!booking.paymentRef && booking.paymentMethod !== 'now') || Number(booking.amountDue) > 0) && (
                 <div className="pt-2">
                   {booking.paymentStatus === 'PAID' ? (
                     <button
@@ -1222,14 +1234,16 @@ export default function BookingPage() {
                           {cardCopied ? 'Copied' : 'Copy'}
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={removeCard}
-                        disabled={cardRemoving}
-                        className="rounded-md border border-red-200 px-3 py-1.5 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
-                      >
-                        {cardRemoving ? 'Deleting…' : 'Remove card'}
-                      </button>
+                      <Allow to="delete" module="bookings">
+                        <button
+                          type="button"
+                          onClick={removeCard}
+                          disabled={cardRemoving}
+                          className="rounded-md border border-red-200 px-3 py-1.5 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          {cardRemoving ? 'Deleting…' : 'Remove card'}
+                        </button>
+                      </Allow>
                     </div>
                     <p className="text-xs text-gray-400">
                       Charge it on your own terminal, then press <strong>Remove card</strong>. The
@@ -1440,21 +1454,25 @@ export default function BookingPage() {
 
               {booking.rateTigerStatus !== 'SKIPPED' && (
                 <div className="mt-3 flex gap-2">
-                  <button
-                    onClick={() => sendToRateTiger('Commit')}
-                    disabled={rtSending}
-                    className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                  >
-                    {rtSending ? 'Sending…' : booking.rateTigerStatus === 'SENT' ? 'Send again' : 'Send to RateTiger'}
-                  </button>
-                  {booking.status === 'CANCELLED' && (
+                  <Allow to="update" module="bookings">
                     <button
-                      onClick={() => sendToRateTiger('Cancel')}
+                      onClick={() => sendToRateTiger('Commit')}
                       disabled={rtSending}
-                      className="rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                     >
-                      Send cancellation
+                      {rtSending ? 'Sending…' : booking.rateTigerStatus === 'SENT' ? 'Send again' : 'Send to RateTiger'}
                     </button>
+                  </Allow>
+                  {booking.status === 'CANCELLED' && (
+                    <Allow to="update" module="bookings">
+                      <button
+                        onClick={() => sendToRateTiger('Cancel')}
+                        disabled={rtSending}
+                        className="rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Send cancellation
+                      </button>
+                    </Allow>
                   )}
                 </div>
               )}

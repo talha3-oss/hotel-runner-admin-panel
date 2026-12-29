@@ -6,6 +6,7 @@ import { fetchHotels, updateHotel, fetchAdminRooms, fetchAdminRoomTypes, RoomTyp
 import { CURRENCY, formatMoneyExact } from '../../../lib/currency'
 import ImageField from '../../../components/ImageField'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow from '../../../components/Allow'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -304,14 +305,16 @@ export default function ExtrasPage() {
             The order here is the order a guest sees them in.
           </p>
         </div>
-        <button
-          onClick={openAddModal}
-          disabled={!selectedHotelId || saving}
-          className="flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <PlusIcon className="h-5 w-5" />
-          Add Extra
-        </button>
+        <Allow to="write" module="extras">
+          <button
+            onClick={openAddModal}
+            disabled={!selectedHotelId || saving}
+            className="flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <PlusIcon className="h-5 w-5" />
+            Add Extra
+          </button>
+        </Allow>
       </div>
 
       {error && (
@@ -363,24 +366,28 @@ export default function ExtrasPage() {
                     <div className="flex items-center gap-1">
                       <span className="w-4 text-xs tabular-nums text-gray-400">{index + 1}</span>
                       <div className="flex flex-col">
-                        <button
-                          onClick={() => moveExtra(index, -1)}
-                          disabled={index === 0 || saving}
-                          title="Move up"
-                          aria-label={`Move ${extra.name} up`}
-                          className="rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:pointer-events-none disabled:opacity-25"
-                        >
-                          <ChevronUpIcon className="h-4 w-4" strokeWidth={2.5} />
-                        </button>
-                        <button
-                          onClick={() => moveExtra(index, 1)}
-                          disabled={index === extras.length - 1 || saving}
-                          title="Move down"
-                          aria-label={`Move ${extra.name} down`}
-                          className="rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:pointer-events-none disabled:opacity-25"
-                        >
-                          <ChevronDownIcon className="h-4 w-4" strokeWidth={2.5} />
-                        </button>
+                        <Allow to="update" module="extras">
+                          <button
+                            onClick={() => moveExtra(index, -1)}
+                            disabled={index === 0 || saving}
+                            title="Move up"
+                            aria-label={`Move ${extra.name} up`}
+                            className="rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:pointer-events-none disabled:opacity-25"
+                          >
+                            <ChevronUpIcon className="h-4 w-4" strokeWidth={2.5} />
+                          </button>
+                        </Allow>
+                        <Allow to="update" module="extras">
+                          <button
+                            onClick={() => moveExtra(index, 1)}
+                            disabled={index === extras.length - 1 || saving}
+                            title="Move down"
+                            aria-label={`Move ${extra.name} down`}
+                            className="rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:pointer-events-none disabled:opacity-25"
+                          >
+                            <ChevronDownIcon className="h-4 w-4" strokeWidth={2.5} />
+                          </button>
+                        </Allow>
                       </div>
                     </div>
                   </td>
@@ -420,12 +427,16 @@ export default function ExtrasPage() {
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end gap-3">
-                      <button onClick={() => openEditModal(extra)} className="text-blue-600 hover:text-blue-800" title="Edit">
-                        <PencilIcon className="h-4 w-4" />
-                      </button>
-                      <button onClick={() => handleDelete(extra)} className="text-red-600 hover:text-red-800" title="Delete">
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
+                      <Allow to="update" module="extras">
+                        <button onClick={() => openEditModal(extra)} className="text-blue-600 hover:text-blue-800" title="Edit">
+                          <PencilIcon className="h-4 w-4" />
+                        </button>
+                      </Allow>
+                      <Allow to="delete" module="extras">
+                        <button onClick={() => handleDelete(extra)} className="text-red-600 hover:text-red-800" title="Delete">
+                          <TrashIcon className="h-4 w-4" />
+                        </button>
+                      </Allow>
                     </div>
                   </td>
                 </tr>

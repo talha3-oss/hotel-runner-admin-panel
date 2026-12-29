@@ -26,6 +26,7 @@ import {
   saveFaqCta,
 } from '../../../lib/api'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow from '../../../components/Allow'
 
 type FormState = FaqPayload & { id: string }
 
@@ -295,13 +296,15 @@ export default function FaqsPage() {
             <code className="font-mono text-xs text-gray-600">{publicPath}</code>.
           </p>
         </div>
-        <button
-          onClick={openCreate}
-          className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 transition-colors"
-        >
-          <PlusIcon className="h-4 w-4" />
-          New FAQ
-        </button>
+        <Allow to="write" module="faqs">
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 transition-colors"
+          >
+            <PlusIcon className="h-4 w-4" />
+            New FAQ
+          </button>
+        </Allow>
       </div>
 
       {error && <div className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
@@ -359,23 +362,27 @@ export default function FaqsPage() {
 
         {scope && (
           <div className="mt-3 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
-            <button
-              onClick={copyFromSite}
-              disabled={scopeBusy || faqs.length > 0}
-              title={faqs.length > 0 ? 'This hotel already has its own questions.' : undefined}
-              className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
-            >
-              <DocumentDuplicateIcon className="h-3.5 w-3.5" />
-              Copy the site-wide questions
-            </button>
-            <button
-              onClick={resetToSite}
-              disabled={scopeBusy || faqs.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 disabled:opacity-40"
-            >
-              <ArrowPathIcon className="h-3.5 w-3.5" />
-              Go back to the site-wide list
-            </button>
+            <Allow to="write" module="faqs">
+              <button
+                onClick={copyFromSite}
+                disabled={scopeBusy || faqs.length > 0}
+                title={faqs.length > 0 ? 'This hotel already has its own questions.' : undefined}
+                className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+              >
+                <DocumentDuplicateIcon className="h-3.5 w-3.5" />
+                Copy the site-wide questions
+              </button>
+            </Allow>
+            <Allow to="delete" module="faqs">
+              <button
+                onClick={resetToSite}
+                disabled={scopeBusy || faqs.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 disabled:opacity-40"
+              >
+                <ArrowPathIcon className="h-3.5 w-3.5" />
+                Go back to the site-wide list
+              </button>
+            </Allow>
           </div>
         )}
       </div>
@@ -401,13 +408,15 @@ export default function FaqsPage() {
               />
               Show on the site
             </label>
-            <button
-              onClick={saveCta}
-              disabled={ctaSaving || !ctaDirty}
-              className="rounded-lg bg-primary-600 px-4 py-2 text-xs font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
-            >
-              {ctaSaving ? 'Saving…' : 'Save Block'}
-            </button>
+            <Allow to="update" module="faqs">
+              <button
+                onClick={saveCta}
+                disabled={ctaSaving || !ctaDirty}
+                className="rounded-lg bg-primary-600 px-4 py-2 text-xs font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
+              >
+                {ctaSaving ? 'Saving…' : 'Save Block'}
+              </button>
+            </Allow>
           </div>
         </div>
 
@@ -507,20 +516,24 @@ export default function FaqsPage() {
                   </td>
                   <td className="px-4 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => openEdit(faq)}
-                        className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-                      >
-                        <PencilIcon className="h-3.5 w-3.5" /> Edit
-                      </button>
-                      <button
-                        onClick={() => handleDelete(faq.id, faq.question)}
-                        disabled={deletingId === faq.id}
-                        className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 transition-colors disabled:opacity-40"
-                      >
-                        <TrashIcon className="h-3.5 w-3.5" />
-                        {deletingId === faq.id ? '…' : 'Delete'}
-                      </button>
+                      <Allow to="update" module="faqs">
+                        <button
+                          onClick={() => openEdit(faq)}
+                          className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                        >
+                          <PencilIcon className="h-3.5 w-3.5" /> Edit
+                        </button>
+                      </Allow>
+                      <Allow to="delete" module="faqs">
+                        <button
+                          onClick={() => handleDelete(faq.id, faq.question)}
+                          disabled={deletingId === faq.id}
+                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 transition-colors disabled:opacity-40"
+                        >
+                          <TrashIcon className="h-3.5 w-3.5" />
+                          {deletingId === faq.id ? '…' : 'Delete'}
+                        </button>
+                      </Allow>
                     </div>
                   </td>
                 </tr>

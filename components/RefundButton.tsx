@@ -1,6 +1,7 @@
 'use client'
 
 import { ReactNode, useState } from 'react'
+import Allow from './Allow'
 import ConfirmDialog from './ConfirmDialog'
 import { BookingRefund, PaymentAct, actOnPayment, recordBookingRefund } from '../lib/api'
 
@@ -81,21 +82,23 @@ export function RefundButton({ bookingId, bookingRef, currency, refund, onDone }
   onDone: Done
 }) {
   return (
-    <AskButton
-      label="Mark as refunded"
-      title={`Has ${bookingRef} been refunded?`}
-      lines={[AT_THE_BANK]}
-      amount={{
-        label: 'Amount refunded',
-        initial: String(refund.due),
-        max: refund.most,
-        suffix: currency,
-        hint: `The cancellation policy gives back ${refund.due} ${currency}.`,
-      }}
-      yes="Yes, it is refunded"
-      run={(value) => recordBookingRefund(token(), bookingId, Number(value))}
-      onDone={onDone}
-    />
+    <Allow to="update" module={['payments', 'bookings']}>
+      <AskButton
+        label="Mark as refunded"
+        title={`Has ${bookingRef} been refunded?`}
+        lines={[AT_THE_BANK]}
+        amount={{
+          label: 'Amount refunded',
+          initial: String(refund.due),
+          max: refund.most,
+          suffix: currency,
+          hint: `The cancellation policy gives back ${refund.due} ${currency}.`,
+        }}
+        yes="Yes, it is refunded"
+        run={(value) => recordBookingRefund(token(), bookingId, Number(value))}
+        onDone={onDone}
+      />
+    </Allow>
   )
 }
 
@@ -131,10 +134,12 @@ export function PaymentButton({ act, transactionId, sum, warning, quiet, onDone 
 }) {
   const { label, title, line, yes } = PAYMENT[act]
   return (
-    <AskButton
-      label={label} quiet={quiet} title={title(sum)} lines={[line]} warning={warning} yes={yes}
-      run={() => actOnPayment(token(), transactionId, act)}
-      onDone={onDone}
-    />
+    <Allow to="update" module="payments">
+      <AskButton
+        label={label} quiet={quiet} title={title(sum)} lines={[line]} warning={warning} yes={yes}
+        run={() => actOnPayment(token(), transactionId, act)}
+        onDone={onDone}
+      />
+    </Allow>
   )
 }

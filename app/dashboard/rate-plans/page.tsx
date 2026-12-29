@@ -13,6 +13,7 @@ import {
 } from '../../../lib/api'
 import { PLAN_ICONS, planLineIcon } from '../../../lib/planIcons'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow, { useCan } from '../../../components/Allow'
 
 
 type FormData = {
@@ -109,6 +110,7 @@ function IncludesEditor({
 }
 
 export default function RatePlansPage() {
+  const can = useCan()
   const askConfirm = useConfirm()
   const [plans, setPlans] = useState<RoomTypeOption[]>([])
   const [loading, setLoading] = useState(true)
@@ -380,13 +382,15 @@ export default function RatePlansPage() {
             cannot book it, and bookings already taken on it are untouched.
           </p>
         </div>
-        <button
-          onClick={openAddModal}
-          className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-primary-600 px-4 py-2 text-white hover:bg-primary-700"
-        >
-          <PlusIcon className="h-5 w-5 shrink-0" />
-          Add Rate Plan
-        </button>
+        <Allow to="write" module="ratePlans">
+          <button
+            onClick={openAddModal}
+            className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-primary-600 px-4 py-2 text-white hover:bg-primary-700"
+          >
+            <PlusIcon className="h-5 w-5 shrink-0" />
+            Add Rate Plan
+          </button>
+        </Allow>
       </div>
 
       {error && (
@@ -449,24 +453,28 @@ export default function RatePlansPage() {
                       <div className="flex items-center gap-1">
                         <span className="w-4 text-xs tabular-nums text-gray-400">{index + 1}</span>
                         <div className="flex flex-col">
-                          <button
-                            onClick={() => movePlan(index, -1)}
-                            disabled={index === 0 || orderSaving}
-                            title="Move up"
-                            aria-label={`Move ${plan.name} up`}
-                            className="rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:pointer-events-none disabled:opacity-25"
-                          >
-                            <ChevronUpIcon className="h-4 w-4" strokeWidth={2.5} />
-                          </button>
-                          <button
-                            onClick={() => movePlan(index, 1)}
-                            disabled={index === plans.length - 1 || orderSaving}
-                            title="Move down"
-                            aria-label={`Move ${plan.name} down`}
-                            className="rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:pointer-events-none disabled:opacity-25"
-                          >
-                            <ChevronDownIcon className="h-4 w-4" strokeWidth={2.5} />
-                          </button>
+                          <Allow to="update" module="ratePlans">
+                            <button
+                              onClick={() => movePlan(index, -1)}
+                              disabled={index === 0 || orderSaving}
+                              title="Move up"
+                              aria-label={`Move ${plan.name} up`}
+                              className="rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:pointer-events-none disabled:opacity-25"
+                            >
+                              <ChevronUpIcon className="h-4 w-4" strokeWidth={2.5} />
+                            </button>
+                          </Allow>
+                          <Allow to="update" module="ratePlans">
+                            <button
+                              onClick={() => movePlan(index, 1)}
+                              disabled={index === plans.length - 1 || orderSaving}
+                              title="Move down"
+                              aria-label={`Move ${plan.name} down`}
+                              className="rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:pointer-events-none disabled:opacity-25"
+                            >
+                              <ChevronDownIcon className="h-4 w-4" strokeWidth={2.5} />
+                            </button>
+                          </Allow>
                         </div>
                       </div>
                     </td>
@@ -526,7 +534,7 @@ export default function RatePlansPage() {
                         aria-checked={plan.active !== false}
                         aria-label={`${plan.active === false ? 'Put' : 'Take'} ${plan.name} ${plan.active === false ? 'on' : 'off'} sale`}
                         onClick={() => togglePlan(plan)}
-                        disabled={plan.derived || togglingId === plan.id}
+                        disabled={!can('ratePlans', 'update') || plan.derived || togglingId === plan.id}
                         title={plan.derived
                           ? 'This plan is only a name typed on a room, so there is nothing to switch'
                           : plan.active === false
@@ -545,21 +553,25 @@ export default function RatePlansPage() {
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-3">
-                        <button
-                          onClick={() => openEditModal(plan)}
-                          className="text-blue-600 hover:text-blue-800"
-                          title="Edit"
-                        >
-                          <PencilIcon className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(plan)}
-                          disabled={builtin}
-                          className={builtin ? 'cursor-not-allowed text-gray-300' : 'text-red-600 hover:text-red-800'}
-                          title={builtin ? 'Built-in plans cannot be deleted' : 'Delete'}
-                        >
-                          <TrashIcon className="h-4 w-4" />
-                        </button>
+                        <Allow to="update" module="ratePlans">
+                          <button
+                            onClick={() => openEditModal(plan)}
+                            className="text-blue-600 hover:text-blue-800"
+                            title="Edit"
+                          >
+                            <PencilIcon className="h-4 w-4" />
+                          </button>
+                        </Allow>
+                        <Allow to="delete" module="ratePlans">
+                          <button
+                            onClick={() => handleDelete(plan)}
+                            disabled={builtin}
+                            className={builtin ? 'cursor-not-allowed text-gray-300' : 'text-red-600 hover:text-red-800'}
+                            title={builtin ? 'Built-in plans cannot be deleted' : 'Delete'}
+                          >
+                            <TrashIcon className="h-4 w-4" />
+                          </button>
+                        </Allow>
                       </div>
                     </td>
                   </tr>

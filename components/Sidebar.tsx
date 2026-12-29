@@ -28,6 +28,8 @@ import {
   MegaphoneIcon,
   ChevronDownIcon,
 } from '@heroicons/react/24/outline'
+import { useAdminUser } from './Allow'
+import { allows } from '../lib/permissions'
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: HomeIcon, moduleKey: 'dashboard' },
@@ -96,7 +98,8 @@ function NavRow({
   const icon = size === 'base' ? 'h-6 w-6' : 'h-6 w-6'
 
   if (children.length === 0) {
-    const isActive = pathname === item.href
+    // Lit on the pages inside it too, but everything is inside the Dashboard.
+    const isActive = item.href === '/dashboard' ? pathname === item.href : inside
     return (
       <Link
         href={item.href}
@@ -150,29 +153,15 @@ function NavRow({
   )
 }
 
-type StoredAdminUser = {
-  isSuperAdmin?: boolean
-  permissions?: string[]
-}
-
 export default function Sidebar() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [adminUser, setAdminUser] = useState<StoredAdminUser | null>(null)
+  const adminUser = useAdminUser()
   const pathname = usePathname()
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem('adminUser')
-      setAdminUser(raw ? JSON.parse(raw) : null)
-    } catch {
-      setAdminUser(null)
-    }
-  }, [pathname])
 
   const visibleNav = navigation.filter((item) => {
     if (item.moduleKey === 'dashboard') return true
     if (item.moduleKey === 'team') return !!adminUser?.isSuperAdmin
-    return !!adminUser?.isSuperAdmin || (adminUser?.permissions || []).includes(item.moduleKey)
+    return allows(adminUser, item.moduleKey, 'read')
   })
 
   return (

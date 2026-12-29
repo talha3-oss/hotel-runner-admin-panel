@@ -19,6 +19,7 @@ import {
   Subscriber,
 } from '../../../lib/api'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow from '../../../components/Allow'
 
 const PER_PAGE = 50
 
@@ -256,29 +257,33 @@ export default function MarketingPage() {
                   </td>
                   <td className="hidden px-4 py-3 font-mono text-xs text-gray-400 md:table-cell">{row.source || '—'}</td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => sendWelcome(row)}
-                      disabled={sending === row.id || Boolean(row.unsubscribedAt)}
-                      title={
-                        row.unsubscribedAt
-                          ? 'They have asked to come off the list'
-                          : row.welcomeSentAt
-                            ? 'Send the welcome email again'
-                            : 'Send the welcome email'
-                      }
-                      className="mr-2 inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
-                    >
-                      <PaperAirplaneIcon className="h-3.5 w-3.5" />
-                      {sending === row.id ? 'Sending…' : row.welcomeSentAt ? 'Send again' : 'Send welcome'}
-                    </button>
-                    <button
-                      onClick={() => remove(row)}
-                      disabled={deleting === row.id}
-                      title="Remove from the list"
-                      className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
-                    >
-                      <TrashIcon className="h-3.5 w-3.5" />
-                    </button>
+                    <Allow to="write" module="marketing">
+                      <button
+                        onClick={() => sendWelcome(row)}
+                        disabled={sending === row.id || Boolean(row.unsubscribedAt)}
+                        title={
+                          row.unsubscribedAt
+                            ? 'They have asked to come off the list'
+                            : row.welcomeSentAt
+                              ? 'Send the welcome email again'
+                              : 'Send the welcome email'
+                        }
+                        className="mr-2 inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+                      >
+                        <PaperAirplaneIcon className="h-3.5 w-3.5" />
+                        {sending === row.id ? 'Sending…' : row.welcomeSentAt ? 'Send again' : 'Send welcome'}
+                      </button>
+                    </Allow>
+                    <Allow to="delete" module="marketing">
+                      <button
+                        onClick={() => remove(row)}
+                        disabled={deleting === row.id}
+                        title="Remove from the list"
+                        className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
+                      >
+                        <TrashIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </Allow>
                   </td>
                 </tr>
               ))}

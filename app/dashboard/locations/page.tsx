@@ -30,6 +30,7 @@ import {
 } from '../../../lib/api'
 import ImageField from '../../../components/ImageField'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow from '../../../components/Allow'
 
 type CountryForm = {
   id: string
@@ -360,18 +361,24 @@ export default function LocationsPage() {
             <p className="mt-1 text-sm text-gray-600">Manage countries, locations, and hotels</p>
           </div>
           <div className="flex space-x-2">
-            <button onClick={openAddCountry} className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-md flex items-center">
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Add Country
-            </button>
-            <button onClick={openAddLocation} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md flex items-center">
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Add Location
-            </button>
-            <button onClick={openAddHotel} className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md flex items-center">
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Add Hotel
-            </button>
+            <Allow to="write" module="locations">
+              <button onClick={openAddCountry} className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-md flex items-center">
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Add Country
+              </button>
+            </Allow>
+            <Allow to="write" module="locations">
+              <button onClick={openAddLocation} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md flex items-center">
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Add Location
+              </button>
+            </Allow>
+            <Allow to="write" module="hotels">
+              <button onClick={openAddHotel} className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md flex items-center">
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Add Hotel
+              </button>
+            </Allow>
           </div>
         </div>
       </div>
@@ -434,12 +441,16 @@ export default function LocationsPage() {
                   </div>
                   <div className="flex items-center space-x-2">
                     <span className="text-sm text-gray-500">{country.locations.length} locations</span>
-                    <button onClick={() => openEditCountry(country)} className="text-blue-600 hover:text-blue-800">
-                      <PencilIcon className="h-5 w-5" />
-                    </button>
-                    <button onClick={() => onDeleteCountry(country.id)} className="text-red-600 hover:text-red-800">
-                      <TrashIcon className="h-5 w-5" />
-                    </button>
+                    <Allow to="update" module="locations">
+                      <button onClick={() => openEditCountry(country)} className="text-blue-600 hover:text-blue-800">
+                        <PencilIcon className="h-5 w-5" />
+                      </button>
+                    </Allow>
+                    <Allow to="delete" module="locations">
+                      <button onClick={() => onDeleteCountry(country.id)} className="text-red-600 hover:text-red-800">
+                        <TrashIcon className="h-5 w-5" />
+                      </button>
+                    </Allow>
                   </div>
                 </div>
               </div>
@@ -455,12 +466,16 @@ export default function LocationsPage() {
                           <h5 className="font-medium text-gray-900">{location.name}</h5>
                         </div>
                         <div className="flex space-x-1">
-                          <button onClick={() => openEditLocation(country.id, location)} className="text-blue-600 hover:text-blue-800">
-                            <PencilIcon className="h-4 w-4" />
-                          </button>
-                          <button onClick={() => onDeleteLocation(location.id)} className="text-red-600 hover:text-red-800">
-                            <TrashIcon className="h-4 w-4" />
-                          </button>
+                          <Allow to="update" module="locations">
+                            <button onClick={() => openEditLocation(country.id, location)} className="text-blue-600 hover:text-blue-800">
+                              <PencilIcon className="h-4 w-4" />
+                            </button>
+                          </Allow>
+                          <Allow to="delete" module="locations">
+                            <button onClick={() => onDeleteLocation(location.id)} className="text-red-600 hover:text-red-800">
+                              <TrashIcon className="h-4 w-4" />
+                            </button>
+                          </Allow>
                         </div>
                       </div>
                       <div className="flex items-center justify-between text-sm">
@@ -530,12 +545,16 @@ export default function LocationsPage() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                       <div className="flex space-x-2">
-                        <button onClick={() => openEditHotel(hotel)} className="text-blue-600 hover:text-blue-900">
-                          <PencilIcon className="h-5 w-5" />
-                        </button>
-                        <button onClick={() => onDeleteHotel(hotel.id)} className="text-red-600 hover:text-red-900">
-                          <TrashIcon className="h-5 w-5" />
-                        </button>
+                        <Allow to="update" module="hotels">
+                          <button onClick={() => openEditHotel(hotel)} className="text-blue-600 hover:text-blue-900">
+                            <PencilIcon className="h-5 w-5" />
+                          </button>
+                        </Allow>
+                        <Allow to="delete" module="hotels">
+                          <button onClick={() => onDeleteHotel(hotel.id)} className="text-red-600 hover:text-red-900">
+                            <TrashIcon className="h-5 w-5" />
+                          </button>
+                        </Allow>
                       </div>
                     </td>
                   </tr>

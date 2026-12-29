@@ -48,6 +48,7 @@ import {
 import { SITE_URL } from '../../../lib/siteUrl'
 import SeoFields, { PageSeo, EMPTY_SEO, seoFrom } from '../../../components/SeoFields'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow from '../../../components/Allow'
 
 // TipTap is ~100 KB and only one field in a modal needs it, so it is fetched
 // when that field is on screen rather than on the way to this page.
@@ -785,10 +786,12 @@ export default function HotelsPage() {
             <h1 className="text-2xl font-bold text-gray-900">Hotels Management</h1>
             <p className="mt-1 text-sm text-gray-600">Manage hotel content used across the public website and booking flow</p>
           </div>
-          <button onClick={openAddHotel} className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-md flex items-center">
-            <PlusIcon className="h-5 w-5 mr-2" />
-            Add Hotel
-          </button>
+          <Allow to="write" module="hotels">
+            <button onClick={openAddHotel} className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-md flex items-center">
+              <PlusIcon className="h-5 w-5 mr-2" />
+              Add Hotel
+            </button>
+          </Allow>
         </div>
       </div>
 
@@ -899,12 +902,16 @@ export default function HotelsPage() {
                 <button onClick={() => { setSelectedHotel(hotel); setShowDetails(true) }} className="text-primary-600 hover:text-primary-800">
                   <EyeIcon className="h-5 w-5" />
                 </button>
-                <button onClick={() => openEditHotel(hotel)} className="text-blue-600 hover:text-blue-800">
-                  <PencilIcon className="h-5 w-5" />
-                </button>
-                <button onClick={() => handleDeleteHotel(hotel.id)} className="text-red-600 hover:text-red-800">
-                  <TrashIcon className="h-5 w-5" />
-                </button>
+                <Allow to="update" module="hotels">
+                  <button onClick={() => openEditHotel(hotel)} className="text-blue-600 hover:text-blue-800">
+                    <PencilIcon className="h-5 w-5" />
+                  </button>
+                </Allow>
+                <Allow to="delete" module="hotels">
+                  <button onClick={() => handleDeleteHotel(hotel.id)} className="text-red-600 hover:text-red-800">
+                    <TrashIcon className="h-5 w-5" />
+                  </button>
+                </Allow>
               </div>
             </div>
           </div>
@@ -951,7 +958,9 @@ export default function HotelsPage() {
             </div>
             <div className="mt-6 flex justify-end space-x-3">
               <button onClick={() => setShowDetails(false)} className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400">Close</button>
-              <button onClick={() => { setShowDetails(false); openEditHotel(selectedHotel) }} className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">Edit Hotel</button>
+              <Allow to="update" module="hotels">
+                <button onClick={() => { setShowDetails(false); openEditHotel(selectedHotel) }} className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">Edit Hotel</button>
+              </Allow>
             </div>
           </div>
         </div>

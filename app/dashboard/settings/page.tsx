@@ -36,6 +36,7 @@ import RateTigerLogs from '@/components/RateTigerLogs'
 import PaymentLogs from '@/components/PaymentLogs'
 import MediaPicker from '@/components/MediaPicker'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow, { useCan } from '../../../components/Allow'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
 
@@ -283,14 +284,16 @@ function HotelMailboxes() {
           </p>
         </div>
         {pickedId && (
-          <button
-            type="button"
-            onClick={test}
-            disabled={testing || saving}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-          >
-            {testing ? 'Testing…' : '⚡ Test Connection'}
-          </button>
+          <Allow to="update" module="settings">
+            <button
+              type="button"
+              onClick={test}
+              disabled={testing || saving}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            >
+              {testing ? 'Testing…' : '⚡ Test Connection'}
+            </button>
+          </Allow>
         )}
       </div>
 
@@ -396,14 +399,16 @@ function HotelMailboxes() {
               )}
 
               <div className="flex justify-end pt-5">
-                <button
-                  type="button"
-                  onClick={save}
-                  disabled={saving}
-                  className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
-                >
-                  {saving ? 'Saving…' : `Save ${picked.name}'s Mailbox`}
-                </button>
+                <Allow to="update" module="settings">
+                  <button
+                    type="button"
+                    onClick={save}
+                    disabled={saving}
+                    className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
+                  >
+                    {saving ? 'Saving…' : `Save ${picked.name}'s Mailbox`}
+                  </button>
+                </Allow>
               </div>
             </>
           )}
@@ -730,9 +735,11 @@ function AuthPagesTab() {
           )}
 
           <div className="flex justify-end">
-            <button onClick={save} disabled={saving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
-              {saving ? 'Saving…' : 'Save Page Content'}
-            </button>
+            <Allow to="update" module="settings">
+              <button onClick={save} disabled={saving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
+                {saving ? 'Saving…' : 'Save Page Content'}
+              </button>
+            </Allow>
           </div>
         </div>
       )}
@@ -865,6 +872,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 }
 
 export default function SettingsPage() {
+  const canSave = useCan()('settings', 'update')
   const askConfirm = useConfirm()
   const [user, setUser] = useState<AdminUser | null>(null)
   const [loading, setLoading] = useState(true)
@@ -2069,6 +2077,12 @@ export default function SettingsPage() {
             </div>
           )}
 
+          {!canSave && !['profile', 'security'].includes(activeTab) && (
+            <p className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
+              You can look at these settings but not change them.
+            </p>
+          )}
+
           {/* Profile tab */}
           {activeTab === 'profile' && (
             <div className="bg-white rounded-xl border border-gray-100 shadow-sm">
@@ -2246,13 +2260,15 @@ export default function SettingsPage() {
                 </p>
               </div>
 
-              <button
-                type="submit"
-                disabled={limitsSaving || !limitsDirty}
-                className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
-              >
-                {limitsSaving ? 'Saving…' : 'Save Upload Settings'}
-              </button>
+              <Allow to="update" module="settings">
+                <button
+                  type="submit"
+                  disabled={limitsSaving || !limitsDirty}
+                  className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
+                >
+                  {limitsSaving ? 'Saving…' : 'Save Upload Settings'}
+                </button>
+              </Allow>
             </form>
           )}
 
@@ -2518,10 +2534,12 @@ export default function SettingsPage() {
               </div>
 
               <div className="flex items-center gap-3">
-                <button type="submit" disabled={siteSaving}
-                  className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50">
-                  {siteSaving ? 'Saving…' : 'Save Site Settings'}
-                </button>
+                <Allow to="update" module="settings">
+                  <button type="submit" disabled={siteSaving}
+                    className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50">
+                    {siteSaving ? 'Saving…' : 'Save Site Settings'}
+                  </button>
+                </Allow>
                 <p className="text-xs text-gray-400">
                   Leaving the logo empty keeps the built-in one.
                 </p>
@@ -2626,13 +2644,15 @@ export default function SettingsPage() {
               </div>
 
               <div className="flex items-center gap-3">
-                <button
-                  type="submit"
-                  disabled={!featuresDirty || featuresSaving}
-                  className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {featuresSaving ? 'Saving\u2026' : 'Save'}
-                </button>
+                <Allow to="update" module="settings">
+                  <button
+                    type="submit"
+                    disabled={!featuresDirty || featuresSaving}
+                    className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {featuresSaving ? 'Saving\u2026' : 'Save'}
+                  </button>
+                </Allow>
                 {featuresDirty && <span className="text-xs text-gray-400">Unsaved changes</span>}
               </div>
             </form>
@@ -2827,14 +2847,16 @@ export default function SettingsPage() {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleIndexNow}
-                  disabled={pinging || !seo.indexNowKey || !seo.siteUrl || seoDirty}
-                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {pinging ? 'Sending\u2026' : 'Send every address to IndexNow now'}
-                </button>
+                <Allow to="update" module="settings">
+                  <button
+                    type="button"
+                    onClick={handleIndexNow}
+                    disabled={pinging || !seo.indexNowKey || !seo.siteUrl || seoDirty}
+                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {pinging ? 'Sending\u2026' : 'Send every address to IndexNow now'}
+                  </button>
+                </Allow>
                 {seoDirty && (
                   <p className="text-xs text-gray-400">Save first &mdash; this sends what is stored, not what is typed.</p>
                 )}
@@ -2867,13 +2889,15 @@ export default function SettingsPage() {
               </div>
 
               <div className="flex items-center gap-3">
-                <button
-                  type="submit"
-                  disabled={!seoDirty || seoSaving}
-                  className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {seoSaving ? 'Saving\u2026' : 'Save'}
-                </button>
+                <Allow to="update" module="settings">
+                  <button
+                    type="submit"
+                    disabled={!seoDirty || seoSaving}
+                    className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {seoSaving ? 'Saving\u2026' : 'Save'}
+                  </button>
+                </Allow>
                 {seoDirty && <span className="text-xs text-gray-400">Unsaved changes</span>}
               </div>
             </form>
@@ -3008,13 +3032,15 @@ export default function SettingsPage() {
                 </p>
               </div>
 
-              <button
-                type="submit"
-                disabled={policySaving || !policyDirty}
-                className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
-              >
-                {policySaving ? 'Saving…' : 'Save Policy'}
-              </button>
+              <Allow to="update" module="settings">
+                <button
+                  type="submit"
+                  disabled={policySaving || !policyDirty}
+                  className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
+                >
+                  {policySaving ? 'Saving…' : 'Save Policy'}
+                </button>
+              </Allow>
             </form>
           )}
 
@@ -3299,13 +3325,15 @@ export default function SettingsPage() {
                 </p>
               </div>
 
-              <button
-                type="submit"
-                disabled={chargesSaving || !chargesDirty}
-                className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
-              >
-                {chargesSaving ? 'Saving…' : 'Save Charges'}
-              </button>
+              <Allow to="update" module="settings">
+                <button
+                  type="submit"
+                  disabled={chargesSaving || !chargesDirty}
+                  className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
+                >
+                  {chargesSaving ? 'Saving…' : 'Save Charges'}
+                </button>
+              </Allow>
             </form>
           )}
 
@@ -3385,23 +3413,27 @@ export default function SettingsPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="submit"
-                  disabled={retentionSaving || !retentionDirty}
-                  className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
-                >
-                  {retentionSaving ? 'Saving…' : 'Save'}
-                </button>
+                <Allow to="update" module="settings">
+                  <button
+                    type="submit"
+                    disabled={retentionSaving || !retentionDirty}
+                    className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
+                  >
+                    {retentionSaving ? 'Saving…' : 'Save'}
+                  </button>
+                </Allow>
 
-                <button
-                  type="button"
-                  onClick={handleRetentionRun}
-                  disabled={retentionRunning || !retention.on || retentionDirty}
-                  title={retentionDirty ? 'Save first' : !retention.on ? 'Switch deletion on first' : undefined}
-                  className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
-                >
-                  {retentionRunning ? 'Running…' : 'Run the clean-up now'}
-                </button>
+                <Allow to="update" module="settings">
+                  <button
+                    type="button"
+                    onClick={handleRetentionRun}
+                    disabled={retentionRunning || !retention.on || retentionDirty}
+                    title={retentionDirty ? 'Save first' : !retention.on ? 'Switch deletion on first' : undefined}
+                    className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+                  >
+                    {retentionRunning ? 'Running…' : 'Run the clean-up now'}
+                  </button>
+                </Allow>
                 <span className="text-xs text-gray-400">
                   Runs by itself every hour. This button is for seeing it work without waiting.
                 </span>
@@ -3573,13 +3605,15 @@ export default function SettingsPage() {
                 </p>
               </div>
 
-              <button
-                type="submit"
-                disabled={compareSaving || !compareDirty}
-                className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
-              >
-                {compareSaving ? 'Saving…' : 'Save Comparison'}
-              </button>
+              <Allow to="update" module="settings">
+                <button
+                  type="submit"
+                  disabled={compareSaving || !compareDirty}
+                  className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-40"
+                >
+                  {compareSaving ? 'Saving…' : 'Save Comparison'}
+                </button>
+              </Allow>
             </form>
           )}
 
@@ -3603,14 +3637,16 @@ export default function SettingsPage() {
                         <h3 className="text-sm font-semibold text-gray-800">Booking Emails</h3>
                         <p className="text-xs text-gray-400 mt-0.5">Confirmations and invoices sent to guests.</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSmtpTest('booking')}
-                        disabled={smtpTestingScope !== null}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                      >
-                        {smtpTestingScope === 'booking' ? 'Testing…' : '⚡ Test Connection'}
-                      </button>
+                      <Allow to="update" module="settings">
+                        <button
+                          type="button"
+                          onClick={() => handleSmtpTest('booking')}
+                          disabled={smtpTestingScope !== null}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                        >
+                          {smtpTestingScope === 'booking' ? 'Testing…' : '⚡ Test Connection'}
+                        </button>
+                      </Allow>
                     </div>
                     <SmtpFieldGroup
                       fields={BOOKING_FIELDS}
@@ -3636,14 +3672,16 @@ export default function SettingsPage() {
                           these from the booking mailbox above.
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSmtpTest('system')}
-                        disabled={smtpTestingScope !== null}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                      >
-                        {smtpTestingScope === 'system' ? 'Testing…' : '⚡ Test Connection'}
-                      </button>
+                      <Allow to="update" module="settings">
+                        <button
+                          type="button"
+                          onClick={() => handleSmtpTest('system')}
+                          disabled={smtpTestingScope !== null}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                        >
+                          {smtpTestingScope === 'system' ? 'Testing…' : '⚡ Test Connection'}
+                        </button>
+                      </Allow>
                     </div>
                     <SmtpFieldGroup
                       fields={SYSTEM_FIELDS}
@@ -3667,9 +3705,11 @@ export default function SettingsPage() {
                   )}
 
                   <div className="flex justify-end pt-2">
-                    <button type="submit" disabled={smtpSaving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
-                      {smtpSaving ? 'Saving…' : 'Save SMTP Settings'}
-                    </button>
+                    <Allow to="update" module="settings">
+                      <button type="submit" disabled={smtpSaving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
+                        {smtpSaving ? 'Saving…' : 'Save SMTP Settings'}
+                      </button>
+                    </Allow>
                   </div>
                 </form>
               )}
@@ -3776,9 +3816,11 @@ export default function SettingsPage() {
                   )}
 
                   <div className="flex justify-end pt-2">
-                    <button type="submit" disabled={partnerApiSaving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
-                      {partnerApiSaving ? 'Saving…' : 'Save Partner API Settings'}
-                    </button>
+                    <Allow to="update" module="settings">
+                      <button type="submit" disabled={partnerApiSaving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
+                        {partnerApiSaving ? 'Saving…' : 'Save Partner API Settings'}
+                      </button>
+                    </Allow>
                   </div>
                 </form>
               )}
@@ -4007,22 +4049,26 @@ export default function SettingsPage() {
                               className="w-28 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                             />
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => void handlePayLaterSave(payLater)}
-                            disabled={payLaterSaving}
-                            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
-                          >
-                            {payLaterSaving ? 'Saving…' : 'Save'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handlePayLaterRun}
-                            disabled={payLaterRunning}
-                            className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                          >
-                            {payLaterRunning ? 'Deleting…' : 'Delete due cards now'}
-                          </button>
+                          <Allow to="update" module="settings">
+                            <button
+                              type="button"
+                              onClick={() => void handlePayLaterSave(payLater)}
+                              disabled={payLaterSaving}
+                              className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+                            >
+                              {payLaterSaving ? 'Saving…' : 'Save'}
+                            </button>
+                          </Allow>
+                          <Allow to="update" module="settings">
+                            <button
+                              type="button"
+                              onClick={handlePayLaterRun}
+                              disabled={payLaterRunning}
+                              className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                            >
+                              {payLaterRunning ? 'Deleting…' : 'Delete due cards now'}
+                            </button>
+                          </Allow>
                         </span>
                         {/* Cards are deleted whether or not the choice is
                             still being offered -- switching it off must not
@@ -4103,14 +4149,16 @@ export default function SettingsPage() {
                     )}
 
                     <span className="mt-3 flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => void handleTermsSave()}
-                        disabled={termsSaving}
-                        className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
-                      >
-                        {termsSaving ? 'Saving…' : 'Save'}
-                      </button>
+                      <Allow to="update" module="settings">
+                        <button
+                          type="button"
+                          onClick={() => void handleTermsSave()}
+                          disabled={termsSaving}
+                          className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+                        >
+                          {termsSaving ? 'Saving…' : 'Save'}
+                        </button>
+                      </Allow>
                       {termsMsg && (
                         <span className={`text-xs ${termsMsg.ok ? 'text-green-600' : 'text-red-600'}`}>{termsMsg.text}</span>
                       )}
@@ -4199,14 +4247,16 @@ export default function SettingsPage() {
                         </span>
 
                         <span className="mt-3 flex flex-wrap items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => void handleChaseSave(chase)}
-                            disabled={chaseSaving}
-                            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
-                          >
-                            {chaseSaving ? 'Saving…' : 'Save'}
-                          </button>
+                          <Allow to="update" module="settings">
+                            <button
+                              type="button"
+                              onClick={() => void handleChaseSave(chase)}
+                              disabled={chaseSaving}
+                              className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+                            >
+                              {chaseSaving ? 'Saving…' : 'Save'}
+                            </button>
+                          </Allow>
                           <button
                             type="button"
                             onClick={handleChasePreview}
@@ -4296,23 +4346,27 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-between gap-4 pt-2">
                     <div>
                       <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={handlePayTest}
-                          disabled={payTesting}
-                          className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
-                        >
-                          {payTesting ? 'Checking…' : 'Test connection'}
-                        </button>
+                        <Allow to="update" module="settings">
+                          <button
+                            type="button"
+                            onClick={handlePayTest}
+                            disabled={payTesting}
+                            className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                          >
+                            {payTesting ? 'Checking…' : 'Test connection'}
+                          </button>
+                        </Allow>
                       </div>
                       <p className="mt-1.5 max-w-lg text-xs text-gray-400">
                         Charges nothing — save first. Money to give back to a guest is listed under{' '}
                         <strong>Payments &rarr; Refunds</strong>.
                       </p>
                     </div>
-                    <button type="submit" disabled={paySaving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
-                      {paySaving ? 'Saving…' : 'Save Payment Settings'}
-                    </button>
+                    <Allow to="update" module="settings">
+                      <button type="submit" disabled={paySaving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
+                        {paySaving ? 'Saving…' : 'Save Payment Settings'}
+                      </button>
+                    </Allow>
                   </div>
                 </form>
               )}
@@ -4492,17 +4546,21 @@ export default function SettingsPage() {
                   )}
 
                   <div className="flex justify-between items-center pt-2">
-                    <button
-                      type="button"
-                      onClick={handleRtResRetry}
-                      disabled={rtResRetrying}
-                      className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
-                    >
-                      {rtResRetrying ? 'Sending…' : 'Send held bookings now'}
-                    </button>
-                    <button type="submit" disabled={rtResSaving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
-                      {rtResSaving ? 'Saving…' : 'Save RateTiger Settings'}
-                    </button>
+                    <Allow to="update" module="settings">
+                      <button
+                        type="button"
+                        onClick={handleRtResRetry}
+                        disabled={rtResRetrying}
+                        className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        {rtResRetrying ? 'Sending…' : 'Send held bookings now'}
+                      </button>
+                    </Allow>
+                    <Allow to="update" module="settings">
+                      <button type="submit" disabled={rtResSaving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
+                        {rtResSaving ? 'Saving…' : 'Save RateTiger Settings'}
+                      </button>
+                    </Allow>
                   </div>
                 </form>
               )}

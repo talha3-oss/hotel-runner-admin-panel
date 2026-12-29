@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowPathIcon, MagnifyingGlassIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 import ConfirmDialog from './ConfirmDialog'
+import Allow, { useCan } from './Allow'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
 
@@ -123,6 +124,7 @@ const TIER = {
 } as const
 
 export default function CardHolds() {
+  const can = useCan()
   const [rows, setRows] = useState<Hold[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -289,13 +291,15 @@ export default function CardHolds() {
           <ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           Refresh
         </button>
-        <button
-          onClick={() => setAuditAsk(true)}
-          disabled={auditing || busy !== null}
-          className="px-4 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
-        >
-          {auditing ? 'Running…' : 'Run night audit'}
-        </button>
+        <Allow to="update" module="payments">
+          <button
+            onClick={() => setAuditAsk(true)}
+            disabled={auditing || busy !== null}
+            className="px-4 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
+          >
+            {auditing ? 'Running…' : 'Run night audit'}
+          </button>
+        </Allow>
         <p className="w-full text-xs text-gray-400">
           The night audit runs on its own every fifteen minutes and closes the guests who never came:
           each one past its hour in the <strong>No-show at</strong> column is cancelled and charged for
@@ -480,7 +484,7 @@ export default function CardHolds() {
                       {/* No buttons on a settled row. There is nothing on
                           the card for them to act on, and the bank would
                           refuse all three. */}
-                      {row.settled ? (
+                      {!can('payments', 'update') ? null : row.settled ? (
                         row.paymentStatus === 'PAID' ? (
                           <span className="text-xs text-gray-400">Nothing left to do</span>
                         ) : (

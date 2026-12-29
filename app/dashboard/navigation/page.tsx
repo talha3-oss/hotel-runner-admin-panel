@@ -8,6 +8,7 @@ import {
 } from '@heroicons/react/24/outline'
 import { fetchNavMenu, saveNavMenu, NavItem } from '../../../lib/api'
 import { useConfirm } from '../../../components/ConfirmProvider'
+import Allow from '../../../components/Allow'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -128,13 +129,15 @@ export default function NavigationPage() {
             <PlusIcon className="h-4 w-4" />
             Add Link
           </button>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="inline-flex items-center bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 transition-colors"
-          >
-            {saving ? 'Saving…' : saveSuccess ? '✓ Saved' : 'Save Menu'}
-          </button>
+          <Allow to="update" module="homepage">
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="inline-flex items-center bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 transition-colors"
+            >
+              {saving ? 'Saving…' : saveSuccess ? '✓ Saved' : 'Save Menu'}
+            </button>
+          </Allow>
         </div>
       </div>
 

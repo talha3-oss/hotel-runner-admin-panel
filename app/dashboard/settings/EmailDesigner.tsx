@@ -29,6 +29,7 @@ const RichTextEditor = dynamic(() => import('../../../components/RichTextEditor'
 })
 import { useConfirm } from '../../../components/ConfirmProvider'
 import { decodeEscapedHtml } from '../../../lib/richText'
+import Allow from '../../../components/Allow'
 
 // The emails the site sends, as the admin arranges them.
 //
@@ -290,13 +291,15 @@ function ScheduleBox({
       )}
 
       <div className="mt-2 flex items-center gap-3">
-        <button
-          onClick={save}
-          disabled={saving || !dirty}
-          className="rounded-md bg-amber-700 px-3 py-1.5 text-sm text-white transition-colors hover:bg-amber-800 disabled:opacity-50"
-        >
-          {saving ? 'Saving…' : 'Save timing'}
-        </button>
+        <Allow to="update" module="settings">
+          <button
+            onClick={save}
+            disabled={saving || !dirty}
+            className="rounded-md bg-amber-700 px-3 py-1.5 text-sm text-white transition-colors hover:bg-amber-800 disabled:opacity-50"
+          >
+            {saving ? 'Saving…' : 'Save timing'}
+          </button>
+        </Allow>
         {note && <span className="text-xs text-amber-800">{note}</span>}
       </div>
     </div>
@@ -397,12 +400,14 @@ function OptOutTable({
                       })}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right">
-                      <button
-                        onClick={() => onPutBack(row)}
-                        className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 transition-colors hover:bg-gray-50"
-                      >
-                        Put back on
-                      </button>
+                      <Allow to="update" module="settings">
+                        <button
+                          onClick={() => onPutBack(row)}
+                          className="rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-700 transition-colors hover:bg-gray-50"
+                        >
+                          Put back on
+                        </button>
+                      </Allow>
                     </td>
                   </tr>
                 ))}
@@ -909,19 +914,25 @@ export default function EmailDesigner() {
           )}
 
           <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
-            <button onClick={onSave} disabled={saving}
-                    className="rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50">
-              {saving ? 'Saving…' : 'Save'}
-            </button>
-            <button onClick={onPreview} disabled={previewing}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-              <EyeIcon className="h-4 w-4" /> {previewing ? 'Drawing…' : 'Preview'}
-            </button>
-            {current.custom && (
-              <button onClick={onReset} disabled={saving}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50">
-                <ArrowUturnLeftIcon className="h-4 w-4" /> Back to default
+            <Allow to="update" module="settings">
+              <button onClick={onSave} disabled={saving}
+                      className="rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50">
+                {saving ? 'Saving…' : 'Save'}
               </button>
+            </Allow>
+            <Allow to="update" module="settings">
+              <button onClick={onPreview} disabled={previewing}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                <EyeIcon className="h-4 w-4" /> {previewing ? 'Drawing…' : 'Preview'}
+              </button>
+            </Allow>
+            {current.custom && (
+              <Allow to="update" module="settings">
+                <button onClick={onReset} disabled={saving}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50">
+                  <ArrowUturnLeftIcon className="h-4 w-4" /> Back to default
+                </button>
+              </Allow>
             )}
             {note && <span className="text-sm text-gray-500">{note}</span>}
           </div>

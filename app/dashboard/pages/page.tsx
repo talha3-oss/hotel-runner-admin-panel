@@ -30,6 +30,7 @@ import {
 } from '../../../lib/api'
 import { useConfirm } from '../../../components/ConfirmProvider'
 import SeoFields, { PageSeo, EMPTY_SEO, seoFrom } from '../../../components/SeoFields'
+import Allow from '../../../components/Allow'
 
 
 interface PageRow {
@@ -374,12 +375,14 @@ export default function PagesAdmin() {
             hotel&apos;s own menu and footer show on it.
           </p>
         </div>
-        <button
-          onClick={openNew}
-          className="inline-flex h-10 shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-md bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700 sm:self-center"
-        >
-          <PlusIcon className="h-4 w-4" /> New Page
-        </button>
+        <Allow to="write" module="pages">
+          <button
+            onClick={openNew}
+            className="inline-flex h-10 shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-md bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700 sm:self-center"
+          >
+            <PlusIcon className="h-4 w-4" /> New Page
+          </button>
+        </Allow>
       </div>
 
       {error && (
@@ -469,20 +472,24 @@ export default function PagesAdmin() {
                   <td className="px-4 py-3 text-sm text-gray-500">{formatDate(p.updatedAt)}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => setEditing(p)}
-                        title="Edit what is on the page"
-                        className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-100"
-                      >
-                        <PencilIcon className="h-3.5 w-3.5" /> Content
-                      </button>
-                      <button
-                        onClick={() => openSettings(p)}
-                        title="Rename, change the address, publish or hide"
-                        className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100"
-                      >
-                        <Cog6ToothIcon className="h-3.5 w-3.5" /> Settings
-                      </button>
+                      <Allow to="update" module="pages">
+                        <button
+                          onClick={() => setEditing(p)}
+                          title="Edit what is on the page"
+                          className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-100"
+                        >
+                          <PencilIcon className="h-3.5 w-3.5" /> Content
+                        </button>
+                      </Allow>
+                      <Allow to="update" module="pages">
+                        <button
+                          onClick={() => openSettings(p)}
+                          title="Rename, change the address, publish or hide"
+                          className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100"
+                        >
+                          <Cog6ToothIcon className="h-3.5 w-3.5" /> Settings
+                        </button>
+                      </Allow>
                       <a
                         href={`${SITE_URL}/${p.path || p.slug}`}
                         target="_blank"
@@ -492,13 +499,15 @@ export default function PagesAdmin() {
                       >
                         <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" /> View
                       </a>
-                      <button
-                        onClick={() => remove(p)}
-                        title="Delete this page"
-                        className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100"
-                      >
-                        <TrashIcon className="h-3.5 w-3.5" />
-                      </button>
+                      <Allow to="delete" module="pages">
+                        <button
+                          onClick={() => remove(p)}
+                          title="Delete this page"
+                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100"
+                        >
+                          <TrashIcon className="h-3.5 w-3.5" />
+                        </button>
+                      </Allow>
                     </div>
                   </td>
                 </tr>
