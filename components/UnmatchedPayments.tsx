@@ -14,9 +14,9 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
 // guest rings up asking where their payment went, somebody needs a page,
 // not a server log.
 //
-// The sweep no longer gives anything back by itself (2026-11-26). It
-// finds the payment; a person presses Return. So this page is not a
-// report any more, it is the place the work is done.
+// Nothing is refunded from here (2026-12-29). A person refunds the payment
+// in the bank's portal and then records it, and their name stays on the row.
+// Only a hold, which was never charged, is let go by a button.
 //
 // Every row is a real payment at the bank, and most of them have a
 // booking and want no attention at all -- which is why the page opens on
@@ -35,6 +35,11 @@ interface Row {
   booking: { ref: string; guest: string; email: string; status: string } | null
   returned: boolean
   returnedAt: string | null
+  /** Who recorded the refund. Null on one the bank shows by itself. */
+  returnedBy: string | null
+  /** Why there is no booking, where that is known. */
+  reason: string | null
+  settledAtBank: boolean
   attempts: number
   lastError: string | null
   lastTriedAt: string | null
@@ -89,7 +94,28 @@ function minutesAgo(value: string | null) {
   return `${hours} hour${hours === 1 ? '' : 's'}`
 }
 
-export default function UnmatchedPayments() {
+/** What a button on a row does, by the last part of its address. */
+type Act = 'booking' | 'release' | 'refunded'
+
+const ASK: Record<Act, { title: (row: Row) => string; warning: string; yes: string }> = {
+  booking: {
+    title: row => `Write booking ${row.willBeBooked?.ref ?? ''} now?`,
+    warning: 'The guest paid and their browser never came back. This writes their booking and emails them. It happens on its own within a few minutes in any case.',
+    yes: 'Write the booking',
+  },
+  release: {
+    title: row => `Release the hold of ${row.amount} ${row.currency}?`,
+    warning: 'Nothing was charged. The bank is told to let go of the hold, which cannot be undone.',
+    yes: 'Release it',
+  },
+  refunded: {
+    title: row => `Has ${row.amount} ${row.currency} been refunded?`,
+    warning: 'Refund the guest in the bank’s portal first. This only records it, under your name; nothing is sent to the bank.',
+    yes: 'Yes, it is refunded',
+  },
+}
+
+export default function UnmatchedPayments({ onChanged }: { onChanged?: () => void }) {
   const [report, setReport] = useState<Report | null>(null)
   const [loading, setLoading] = useState(true)
   const [hours, setHours] = useState(48)
@@ -98,11 +124,7 @@ export default function UnmatchedPayments() {
   /** The payment whose return is being agreed. In the page rather than a
    *  browser box: this is the screen where money goes back to a guest,
    *  and an unstyled alert reads like a fault rather than a question. */
-  // Which row is being asked about, and which of the two things is being
-  // asked. A payment with an unfinished booking behind it can go either
-  // way -- write the stay, or send the money back over the top of it --
-  // and they are different questions with different warnings.
-  const [returning, setReturning] = useState<{ row: Row; force: boolean } | null>(null)
+  const [asking, setAsking] = useState<{ row: Row; act: Act } | null>(null)
   const [view, setView] = useState<View>('attention')
   const [query, setQuery] = useState('')
 
@@ -123,46 +145,18 @@ export default function UnmatchedPayments() {
 
   useEffect(() => { load(hours) }, [load, hours])
 
-  /** Give one payment back now. The sweep would get to it on its own;
-   *  this is for when somebody is standing there. */
-  const giveBack = async (row: Row, force: boolean) => {
-    setReturning(null)
+  const act = async ({ row, act }: { row: Row; act: Act }) => {
+    setAsking(null)
     setBusy(row.transactionId); setMsg(null)
     try {
       const token = localStorage.getItem('adminToken') || ''
-      const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/return`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        // force: send the money back even though a booking could be
-        // written from it. The desk has spoken to the guest; it knows
-        // something the rescue pass does not.
-        body: JSON.stringify({ transactionId: row.transactionId, force }),
-      }).then(r => r.json())
-      setMsg({ ok: res.ok === true, text: res.message || (res.ok ? 'Returned.' : 'The bank refused the return.') })
-      await load(hours)
-    } catch {
-      setMsg({ ok: false, text: 'Could not reach the server.' })
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const sweepNow = async () => {
-    setBusy('sweep'); setMsg(null)
-    try {
-      const token = localStorage.getItem('adminToken') || ''
-      const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/sweep`, {
+      const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/unmatched/${encodeURIComponent(row.transactionId)}/${act}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       }).then(r => r.json())
-      setMsg(
-        res.ran === false
-          ? { ok: false, text: `Not checked — ${res.reason}.` }
-          : res.orphans === 0
-            ? { ok: true, text: 'Checked. Every payment has a booking against it.' }
-            : { ok: res.failed === 0, text: `${res.orphans} with no booking, ${res.returned} returned, ${res.failed} still held.` }
-      )
+      setMsg({ ok: res.ok === true, text: res.message || (res.ok ? 'Done.' : 'That did not work.') })
       await load(hours)
+      onChanged?.()
     } catch {
       setMsg({ ok: false, text: 'Could not reach the server.' })
     } finally {
@@ -210,8 +204,8 @@ export default function UnmatchedPayments() {
             Read straight from the bank, not from our own records — so a payment nobody here knows
             about still shows — and one payment can appear twice, because a hold and the charge that
             closes it are two rows at the bank, each with its own transaction number. The figure
-            under each says which. Anything with no booking against it is found on its own, but nothing
-            is given back until somebody presses Return.
+            under each says which. Money with no booking is refunded in the bank&rsquo;s portal and then
+            marked here; nothing on this screen sends a refund.
           </p>
         </div>
         <select
@@ -232,13 +226,6 @@ export default function UnmatchedPayments() {
           <ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           Refresh
         </button>
-        <button
-          onClick={sweepNow}
-          disabled={busy !== null}
-          className="px-4 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
-        >
-          {busy === 'sweep' ? 'Checking…' : 'Return all unmatched'}
-        </button>
       </div>
 
       {msg && (
@@ -256,8 +243,8 @@ export default function UnmatchedPayments() {
           <ExclamationTriangleIcon className="h-5 w-5 flex-shrink-0" />
           <span>
             <strong>{stuck.length} payment{stuck.length === 1 ? '' : 's'} with no booking</strong> —{' '}
-            {stuck.reduce((s, r) => s + (Number(r.amount) || 0), 0).toFixed(3)} {stuck[0].currency} is
-            held by the bank and has not been given back. The reason is on each row.
+            {stuck.reduce((s, r) => s + (Number(r.amount) || 0), 0).toFixed(3)} {stuck[0].currency} has
+            not been given back. Refund what was taken at the bank, then mark it here; a hold is only released.
           </span>
         </div>
       )}
@@ -374,9 +361,12 @@ export default function UnmatchedPayments() {
                           </div>
                         </>
                       ) : (
-                        <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
-                          None
-                        </span>
+                        <>
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                            None
+                          </span>
+                          {row.reason && <div className="text-xs text-gray-500 mt-0.5 max-w-xs">{row.reason}</div>}
+                        </>
                       )}
                     </td>
                     <td className="px-4 py-3">
@@ -385,6 +375,7 @@ export default function UnmatchedPayments() {
                           <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
                             Yes
                           </span>
+                          {row.returnedBy && <div className="text-xs text-gray-600 mt-0.5">by <strong>{row.returnedBy}</strong></div>}
                           <div className="text-xs text-gray-400 mt-0.5">{when(row.returnedAt)}</div>
                         </>
                       ) : row.booking ? (
@@ -394,6 +385,11 @@ export default function UnmatchedPayments() {
                           <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
                             No
                           </span>
+                          {row.settledAtBank && (
+                            <div className="text-xs text-gray-500 mt-1 max-w-xs">
+                              The bank shows it as returned. Mark it so the name is recorded.
+                            </div>
+                          )}
                           {/* The bank's own words. Most of what goes wrong
                               here is on their side and only they can fix
                               it, so it has to be readable. */}
@@ -409,53 +405,31 @@ export default function UnmatchedPayments() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {/* Offered on every payment with no booking, inside
-                          the waiting half hour as well as after it.
-                          Hiding it there was wrong: somebody watching a
-                          booking fail in front of them knows more than the
-                          clock does, and the press is guarded where it
-                          matters -- the server refuses outright if a
-                          booking turns out to exist. During the wait it is
-                          quieter, and the dialog says so. */}
-                      {/* Two presses where there is a booking waiting, and
-                          the quieter one is the refund. The pass writes
-                          that booking on its own within minutes, so
-                          pressing anything here is only for somebody in a
-                          hurry -- except the second button, which is the
-                          one case the machine cannot know about: the
-                          guest has rung to say they did not mean to pay.
-                          Leaving that out was wrong; it took a decision
-                          away from the only person holding the facts. */}
-                      {orphan && row.willBeBooked && (
+                      {/* Every button is guarded again on the server, which
+                          refuses outright if a booking turns out to exist. */}
+                      {orphan && (
                         <div className="flex items-center justify-end gap-2">
+                          {row.willBeBooked && (
+                            <button
+                              onClick={() => setAsking({ row, act: 'booking' })}
+                              disabled={busy !== null}
+                              className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
+                            >
+                              Write booking
+                            </button>
+                          )}
                           <button
-                            onClick={() => setReturning({ row, force: false })}
+                            onClick={() => setAsking({ row, act: row.captured ? 'refunded' : 'release' })}
                             disabled={busy !== null}
-                            className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
+                            className={`px-3 py-1.5 text-xs font-semibold rounded-lg disabled:opacity-50 whitespace-nowrap ${
+                              row.waiting || row.willBeBooked
+                                ? 'text-primary-700 border border-primary-200 hover:bg-primary-50'
+                                : 'text-white bg-primary-600 hover:bg-primary-700'
+                            }`}
                           >
-                            {busy === row.transactionId ? 'Working…' : 'Write booking'}
-                          </button>
-                          <button
-                            onClick={() => setReturning({ row, force: true })}
-                            disabled={busy !== null}
-                            className="px-3 py-1.5 text-xs font-semibold text-red-700 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 whitespace-nowrap"
-                          >
-                            Refund instead
+                            {busy === row.transactionId ? 'Working…' : row.captured ? 'Mark as refunded' : 'Release hold'}
                           </button>
                         </div>
-                      )}
-                      {orphan && !row.willBeBooked && (
-                        <button
-                          onClick={() => setReturning({ row, force: false })}
-                          disabled={busy !== null}
-                          className={
-                            row.waiting
-                              ? 'px-3 py-1.5 text-xs font-semibold text-red-700 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 whitespace-nowrap'
-                              : 'px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 whitespace-nowrap'
-                          }
-                        >
-                          {busy === row.transactionId ? 'Returning…' : 'Return now'}
-                        </button>
                       )}
                     </td>
                   </tr>
@@ -466,35 +440,31 @@ export default function UnmatchedPayments() {
         </div>
       </div>
 
-      {/* Giving one payment back. The transaction and the reference are
-          shown because they are the only way to tell two payments of the
-          same amount apart, and this cannot be taken back. */}
+      {/* The transaction and the reference are shown because they are the only
+          way to tell two payments of the same amount apart. */}
       <ConfirmDialog
-        open={returning !== null}
-        tone={returning && returning.row.willBeBooked && !returning.force ? 'primary' : 'danger'}
-        title={
-          returning?.row.willBeBooked && !returning.force
-            ? `Write booking ${returning.row.willBeBooked.ref} now?`
-            : `Return ${returning?.row.amount ?? ''} ${returning?.row.currency ?? ''} to the guest?`
-        }
-        lines={returning ? [
-          <>Transaction <span className="font-mono text-xs">{returning.row.transactionId}</span></>,
-          <>Reference <span className="font-mono text-xs">{returning.row.reference || '—'}</span></>,
+        open={asking !== null}
+        title={asking ? ASK[asking.act].title(asking.row) : ''}
+        lines={asking ? [
+          <>Transaction <span className="font-mono text-xs">{asking.row.transactionId}</span></>,
+          <>Reference <span className="font-mono text-xs">{asking.row.reference || '—'}</span></>,
         ] : []}
-        warning={
-          returning?.row.willBeBooked && !returning.force
-            ? 'The guest paid and their browser never came back. This writes their booking and emails them, and sends nothing back. It happens on its own within a few minutes in any case — this is only to do it now.'
-            : returning?.row.willBeBooked
-              ? `There is a booking waiting behind this payment (${returning.row.willBeBooked.ref}) and the guest paid for it. Only refund if you have spoken to them and they do not want the stay: the money goes back, the unfinished booking is closed, and neither can be undone from here.`
-              : returning?.row.waiting
-                ? `This payment is only ${minutesAgo(returning.row.at)} old and the booking behind it may still be being written — returning it now would take the money back from a guest who is buying. Only do this if you know the booking failed. It cannot be undone.`
-                : 'This sends the money back at the bank and cannot be undone.'
-        }
-        confirmLabel={returning?.row.willBeBooked && !returning.force ? 'Write the booking' : 'Return it'}
-        cancelLabel="Leave it"
+        warning={asking && (
+          <>
+            {ASK[asking.act].warning}
+            {asking.act !== 'booking' && asking.row.willBeBooked && (
+              <> The booking waiting behind this payment ({asking.row.willBeBooked.ref}) will not be made, so only do this if the guest does not want the stay.</>
+            )}
+            {asking.act !== 'booking' && !asking.row.willBeBooked && asking.row.waiting && (
+              <> It is only {minutesAgo(asking.row.at)} old, and the guest may still be finishing their booking.</>
+            )}
+          </>
+        )}
+        confirmLabel={asking ? ASK[asking.act].yes : ''}
+        cancelLabel="Not yet"
         busy={busy !== null}
-        onCancel={() => setReturning(null)}
-        onConfirm={() => { if (returning) void giveBack(returning.row, returning.force) }}
+        onCancel={() => setAsking(null)}
+        onConfirm={() => { if (asking) void act(asking) }}
       />
     </div>
   )

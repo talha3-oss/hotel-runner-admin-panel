@@ -18,7 +18,8 @@ import { formatMoneyExact } from '../../../lib/currency'
 // Loaded only when the tab is opened. It talks to the bank on mount, and
 // most visits to this screen are to look at bookings.
 const UnmatchedPayments = dynamic(() => import('../../../components/UnmatchedPayments'), { ssr: false })
-const CardHolds = dynamic(() => import('../../../components/CardHolds'), { ssr: false })
+const BookingRefunds = dynamic(() => import('../../../components/BookingRefunds'), { ssr: false })
+const PreauthHolds = dynamic(() => import('../../../components/PreauthHolds'), { ssr: false })
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
 
@@ -66,26 +67,24 @@ export default function PaymentsPage() {
   // the other side of the panel. Both read the one server figure, so
   // neither can be the one that is wrong.
   //
-  // Asked once on arrival. The screen behind the tab fetches live when it
+  // Asked on arrival and after a refund is recorded. The screen behind the tab fetches live when it
   // is opened and the server caches the figure, so there is nothing to
   // gain from polling here as well.
   const [waiting, setWaiting] = useState(0)
-  useEffect(() => {
-    let live = true
-    void (async () => {
-      try {
-        const token = localStorage.getItem('adminToken') || ''
-        const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/alerts`, {
-          headers: { Authorization: `Bearer ${token}` },
-        })
-        const data = await res.json()
-        if (live && data?.ok) setWaiting(Number(data.needsAttention) || 0)
-      } catch {
-        /* The tab still works; it just carries no number. */
-      }
-    })()
-    return () => { live = false }
+  const countWaiting = useCallback(async () => {
+    try {
+      const token = localStorage.getItem('adminToken') || ''
+      const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/alerts`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const data = await res.json()
+      // The refunds are known even when the bank is not answering.
+      setWaiting((Number(data?.needsAttention) || 0) + (Number(data?.refunds) || 0))
+    } catch {
+      /* The tab still works; it just carries no number. */
+    }
   }, [])
+  useEffect(() => { void countWaiting() }, [countWaiting])
 
   // ?tab=unmatched, so the bell in the header can land on the thing it is
   // ringing about rather than on this page's first tab.
@@ -148,8 +147,8 @@ export default function PaymentsPage() {
           {tab === 'bookings'
             ? 'All payment records derived from bookings.'
             : tab === 'holds'
-              ? 'Money held on guests\u2019 cards for Pay at Hotel bookings \u2014 nothing charged yet.'
-              : 'What the bank has actually taken, whether a booking belongs to it or not.'}
+              ? 'Flexible bookings whose card is on hold until the hotel\u2019s cut-off.'
+              : 'Refunds waiting to be made, and money the bank took that has no booking.'}
         </p>
       </div>
 
@@ -180,9 +179,14 @@ export default function PaymentsPage() {
         </nav>
       </div>
 
-      {tab === 'holds' && <CardHolds />}
+      {tab === 'holds' && <PreauthHolds />}
 
-      {tab === 'unmatched' && <UnmatchedPayments />}
+      {tab === 'unmatched' && (
+        <>
+          <BookingRefunds onChanged={countWaiting} />
+          <UnmatchedPayments onChanged={countWaiting} />
+        </>
+      )}
 
       {tab === 'bookings' && (<>
       {/* Stats */}

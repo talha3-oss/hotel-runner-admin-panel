@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { BookingRecord, settleRefund } from '../../../lib/api'
+import { BookingRecord } from '../../../lib/api'
+import RefundButton from '../../../components/RefundButton'
 import { formatMoney } from '../../../lib/currency'
 
 /** When this customer pays, and what went wrong if anything did.
@@ -14,7 +15,6 @@ export default function PaymentSchedule({ booking, onChanged }: {
   booking: BookingRecord
   onChanged: () => void
 }) {
-  const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null)
 
   const zone = booking.hotelTimeZone || 'Asia/Amman'
@@ -23,22 +23,6 @@ export default function PaymentSchedule({ booking, onChanged }: {
       timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
       hour: '2-digit', minute: '2-digit',
     })
-
-  const settle = async (action: 'retry' | 'done') => {
-    const token = localStorage.getItem('adminToken')
-    if (!token) return
-    if (action === 'done' && !window.confirm('Mark this refund as returned?\n\nNothing is sent to the bank. Only do this once the guest has their money.')) return
-    setBusy(true)
-    try {
-      const res = await settleRefund(token, booking.id, action)
-      setSaid({ ok: res.success, text: res.message || (res.success ? 'Done.' : 'That did not work.') })
-      if (res.success) onChanged()
-    } catch {
-      setSaid({ ok: false, text: 'Could not reach the server.' })
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const { card, chase } = booking
   const owing = Number(booking.amountDue) > 0 && booking.status !== 'CANCELLED'
@@ -101,25 +85,17 @@ export default function PaymentSchedule({ booking, onChanged }: {
       {refund && (
         <div className={`mt-2 rounded-md px-3 py-2 text-xs ${refund.at ? 'bg-emerald-50 text-emerald-800' : 'border border-red-200 bg-red-50 text-red-800'}`}>
           {refund.at ? (
-            <p>{formatMoney(refund.due)} returned to the guest on {when(refund.at)}.</p>
+            <p>
+              {formatMoney(refund.amount ?? refund.due)} refunded{refund.by ? <> by <strong>{refund.by}</strong></> : ''} on {when(refund.at)}.
+            </p>
           ) : (
             <>
-              <p className="font-semibold">{formatMoney(refund.due)} still to be returned to the guest</p>
-              {refund.problem && <p className="mt-1 text-[11px]">{refund.problem}</p>}
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button" disabled={busy} onClick={() => void settle('retry')}
-                  className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                >
-                  {busy ? 'Working…' : 'Send refund again'}
-                </button>
-                <button
-                  type="button" disabled={busy} onClick={() => void settle('done')}
-                  className="rounded-md border border-red-300 px-3 py-1.5 text-xs text-red-700 hover:bg-red-100 disabled:opacity-50"
-                >
-                  Already returned
-                </button>
-              </div>
+              <p className="font-semibold">{formatMoney(refund.due)} to refund to the guest</p>
+              <p className="mb-2 mt-1 text-[11px]">Refund it in the bank&rsquo;s portal, then mark it here.</p>
+              <RefundButton
+                bookingId={booking.id} bookingRef={booking.bookingRef} currency="JOD" refund={refund}
+                onDone={(r) => { setSaid(r); if (r.ok) onChanged() }}
+              />
             </>
           )}
         </div>

@@ -913,7 +913,7 @@ export default function BookingPage() {
                     : ' RateTiger was never told about this booking, so nothing is sent to them.'}
                 </p>
                 <p className="mt-2 text-sm text-gray-500">
-                  Money is not refunded here — settle that separately.
+                  A card on hold is released automatically. If money is owed back, this page then shows how much; you refund it at the bank.
                 </p>
               </div>
             </div>

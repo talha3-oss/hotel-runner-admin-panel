@@ -952,15 +952,71 @@ export async function savePaymentTerms(token: string, terms: PaymentTermsSetting
   return res.json()
 }
 
-/** A refund the bank would not send: ask it again, or record that the guest
- *  has been given their money another way. */
-export async function settleRefund(
-  token: string, bookingId: string, action: 'retry' | 'done'
-): Promise<{ success: boolean; message?: string }> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/refunds/${encodeURIComponent(bookingId)}`, {
+/** What a cancelled booking's guest is owed. Refunded at the bank by a person
+ *  and recorded here: `at`, `amount` and `by` are filled in when it is. */
+export interface BookingRefund {
+  due: number
+  /** What the guest paid, which no refund can be more than. */
+  most: number
+  at: string | null
+  amount: number | null
+  by: string | null
+}
+
+export interface RefundRow {
+  id: string
+  bookingRef: string
+  guest: string
+  hotel: string | null
+  checkIn: string
+  cancelledAt: string | null
+  currency: string
+  paid: number
+  payments: { reference: string | null; transactionId: string; amount: number }[]
+  refund: BookingRefund
+}
+
+/** A card the bank held for a Flexible booking, and how that ended. */
+export interface HoldRow {
+  id: string
+  bookingRef: string
+  guest: string
+  hotel: string | null
+  timeZone: string
+  checkIn: string
+  currency: string
+  held: number
+  transactionId: string | null
+  reference: string | null
+  state: 'held' | 'releasing' | 'charged' | 'released' | 'cancelled' | 'refused'
+  chargeAt: string | null
+  endedAt: string | null
+  taken: number
+  problem: string | null
+  ifCancelled: { kept: number; released: number } | null
+  refund: BookingRefund | null
+}
+
+async function readPayments<T>(token: string, path: string): Promise<{ success: boolean; message?: string } & T> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json()
+}
+
+export const fetchBookingRefunds = (token: string) => readPayments<{ rows?: RefundRow[] }>(token, 'refunds')
+export const fetchCardHolds = (token: string) => readPayments<{ rows?: HoldRow[]; deskHolds?: number }>(token, 'preauths')
+
+/** Record that a booking has been refunded at the bank. Sends the bank
+ *  nothing; the server writes the name of whoever is signed in. */
+export async function recordBookingRefund(
+  token: string, bookingId: string, amount: number
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/refunds/${encodeURIComponent(bookingId)}/refunded`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ amount }),
   })
   return res.json()
 }
@@ -1738,12 +1794,12 @@ export interface BookingRecord {
    *  invoice says one thing. */
   paymentLabel?: string
   /** Only on the single-booking view. A Flexible stay's card: when it is
-   *  charged, and anything that went wrong charging or refunding it. */
+   *  charged, anything that went wrong charging it, and what is owed back. */
   card?: {
     chargeAt: string | null
     chargeAmount: number
     problem: string | null
-    refund: { due: number; at: string | null; problem: string | null } | null
+    refund: BookingRefund | null
   } | null
   /** Only on the single-booking view, and only while money is owing: when the
    *  payment link goes and when it has to be paid by. */

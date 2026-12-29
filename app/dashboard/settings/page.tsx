@@ -806,7 +806,6 @@ interface PaymentsForm {
   capitalbank_three_ds: boolean
   capitalbank_hold_basis: string
   capitalbank_hold_fixed: string
-  capitalbank_auto_return: boolean
 }
 
 const PAYMENTS_DEFAULTS: PaymentsForm = {
@@ -834,7 +833,6 @@ const PAYMENTS_DEFAULTS: PaymentsForm = {
   // ways for that to be wrong about a guest who is perfectly well booked
   // in. Finding it costs nothing; giving it back is the part a person
   // should be behind.
-  capitalbank_auto_return: false,
 }
 
 /** A switch, not a tick-box.
@@ -1204,7 +1202,6 @@ export default function SettingsPage() {
           capitalbank_payathotel_hidden: Boolean(st.capitalbank_payathotel_hidden),
           capitalbank_three_ds: Boolean(st.capitalbank_three_ds),
           capitalbank_hold_basis: String(st.capitalbank_hold_basis || 'first_night'),
-          capitalbank_auto_return: Boolean(st.capitalbank_auto_return),
           capitalbank_hold_fixed: String(st.capitalbank_hold_fixed ?? '0'),
         }))
       })
@@ -3298,7 +3295,7 @@ export default function SettingsPage() {
                 <p className="mt-2 text-xs">
                   Every hour above is the <strong>property&rsquo;s own clock</strong>. A Flexible stay that
                   has already been charged is refunded less the same charge; its free window ends when the
-                  card is charged.
+                  card is charged. Refunds are made by hand at the bank and recorded under Payments.
                 </p>
               </div>
 
@@ -4288,30 +4285,6 @@ export default function SettingsPage() {
                         </span>
                       </span>
                     </label>
-                  </div>
-
-                  <div className="rounded-xl border border-gray-200 p-4">
-                    <div className="flex items-start gap-3">
-                      <Toggle
-                        checked={pay.capitalbank_auto_return}
-                        onChange={v => yf('capitalbank_auto_return', v)}
-                        label="Give unmatched payments back on their own"
-                      />
-                      <span>
-                        <span className="block text-sm font-medium text-gray-700">
-                          Give unmatched payments back on their own
-                        </span>
-                        <span className="mt-0.5 block text-xs text-gray-400">
-                          Leave this off. The server already looks every half hour for money the bank is
-                          holding that no booking belongs to, and lists it under{' '}
-                          <strong>Payments &rarr; Unmatched &amp; refunds</strong> with a Return button on
-                          each row. Switched on, it sends the money back without asking &mdash; and it
-                          decides a payment is unmatched by failing to find a booking for it <em>in our own
-                          database</em>, which is also what a booking still being written, or one missing
-                          its reference, looks like.
-                        </span>
-                      </span>
-                    </div>
                   </div>
 
                   {payMsg && (
