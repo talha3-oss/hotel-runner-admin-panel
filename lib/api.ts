@@ -963,13 +963,16 @@ export interface BookingRefund {
   by: string | null
 }
 
+/** Money owed back to a guest. `payment` is one that never became a booking. */
 export interface RefundRow {
+  kind: 'booking' | 'payment'
   id: string
-  bookingRef: string
+  bookingRef: string | null
   guest: string
+  email: string | null
   hotel: string | null
-  checkIn: string
-  cancelledAt: string | null
+  why: string
+  at: string | null
   currency: string
   paid: number
   payments: { reference: string | null; transactionId: string; amount: number }[]
@@ -1005,7 +1008,47 @@ async function readPayments<T>(token: string, path: string): Promise<{ success: 
   return res.json()
 }
 
-export const fetchBookingRefunds = (token: string) => readPayments<{ rows?: RefundRow[] }>(token, 'refunds')
+/** One transaction on the bank's own record. */
+export interface BankPayment {
+  transactionId: string
+  reference: string | null
+  at: string | null
+  amount: number
+  currency: string
+  /** Taken, as against only held. */
+  captured: boolean
+  booking: { ref: string; guest: string; email: string; status: string } | null
+  returned: boolean
+  returnedBy: string | null
+  /** Why there is no booking, where that is known. */
+  reason: string | null
+  /** The guest's unfinished booking, which the server is about to write. */
+  willBeBooked: { ref: string; guest: string; hotel: string; checkIn: string } | null
+  /** Minutes old: the guest may still be finishing. */
+  waiting: boolean
+}
+
+/** Asks the bank, so it takes seconds and can fail on its own. */
+export async function fetchBankPayments(token: string, hours = 48): Promise<{ ok: boolean; reason?: string; rows?: BankPayment[] }> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/unmatched?hours=${hours}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json()
+}
+
+/** What can be done about a payment with no booking. Only `release` reaches
+ *  the bank, and only for a hold that was never charged. */
+export type PaymentAct = 'booking' | 'release' | 'refunded'
+export async function actOnPayment(token: string, transactionId: string, act: PaymentAct): Promise<{ ok: boolean; message?: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/unmatched/${encodeURIComponent(transactionId)}/${act}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  return res.json()
+}
+
+export const fetchRefunds = (token: string) => readPayments<{ rows?: RefundRow[] }>(token, 'refunds')
 export const fetchCardHolds = (token: string) => readPayments<{ rows?: HoldRow[]; deskHolds?: number }>(token, 'preauths')
 
 /** Record that a booking has been refunded at the bank. Sends the bank

@@ -17,8 +17,8 @@ import { formatMoneyExact } from '../../../lib/currency'
 
 // Loaded only when the tab is opened. It talks to the bank on mount, and
 // most visits to this screen are to look at bookings.
-const UnmatchedPayments = dynamic(() => import('../../../components/UnmatchedPayments'), { ssr: false })
-const BookingRefunds = dynamic(() => import('../../../components/BookingRefunds'), { ssr: false })
+const BankTransactions = dynamic(() => import('../../../components/BankTransactions'), { ssr: false })
+const Refunds = dynamic(() => import('../../../components/Refunds'), { ssr: false })
 const PreauthHolds = dynamic(() => import('../../../components/PreauthHolds'), { ssr: false })
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
@@ -47,6 +47,15 @@ function statusIcon(status: string) {
   return <XCircleIcon className="h-4 w-4 text-red-500" />
 }
 
+/** One question to a tab, and the line under the heading that asks it. */
+const TABS = [
+  { key: 'bookings', label: 'Payments', about: 'What each booking has paid.' },
+  { key: 'holds', label: 'Card holds', about: 'Flexible bookings whose card is on hold until the hotel\u2019s cut-off.' },
+  { key: 'refunds', label: 'Refunds', about: 'Guests who are owed money back.' },
+  { key: 'bank', label: 'Bank transactions', about: 'Everything on the bank\u2019s record, for looking a payment up.' },
+] as const
+type Tab = typeof TABS[number]['key']
+
 export default function PaymentsPage() {
   const [bookings, setBookings] = useState<BookingRecord[]>([])
   const [total, setTotal] = useState(0)
@@ -57,7 +66,7 @@ export default function PaymentsPage() {
   const [methodFilter, setMethodFilter] = useState('all')
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<BookingRecord | null>(null)
-  const [tab, setTab] = useState<'bookings' | 'holds' | 'unmatched'>('bookings')
+  const [tab, setTab] = useState<Tab>('bookings')
   const limit = 20
 
   // How many payments are waiting, for the red count on the third tab.
@@ -86,7 +95,7 @@ export default function PaymentsPage() {
   }, [])
   useEffect(() => { void countWaiting() }, [countWaiting])
 
-  // ?tab=unmatched, so the bell in the header can land on the thing it is
+  // ?tab=refunds, so the bell in the header can land on the thing it is
   // ringing about rather than on this page's first tab.
   //
   // Read from window rather than useSearchParams: that hook would put
@@ -94,7 +103,9 @@ export default function PaymentsPage() {
   // term, and there is nothing to wait for here.
   useEffect(() => {
     const asked = new URLSearchParams(window.location.search).get('tab')
-    if (asked === 'holds' || asked === 'unmatched' || asked === 'bookings') setTab(asked)
+    // The bell's links said "unmatched" until this tab was renamed.
+    const found = TABS.find(t => t.key === (asked === 'unmatched' ? 'refunds' : asked))
+    if (found) setTab(found.key)
   }, [])
 
   const load = useCallback(async (q: string, status: string, p: number) => {
@@ -144,21 +155,13 @@ export default function PaymentsPage() {
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
         <p className="mt-1 text-sm text-gray-500">
-          {tab === 'bookings'
-            ? 'All payment records derived from bookings.'
-            : tab === 'holds'
-              ? 'Flexible bookings whose card is on hold until the hotel\u2019s cut-off.'
-              : 'Refunds waiting to be made, and money the bank took that has no booking.'}
+          {TABS.find(t => t.key === tab)?.about}
         </p>
       </div>
 
-      {/* Two different questions, so two tabs. The first is "what did this
-          guest pay"; the second is "is the bank holding anything we have
-          not accounted for", which used to be a button in Settings and
-          belongs here beside the money it is about. */}
       <div className="border-b border-gray-200">
         <nav className="-mb-px flex gap-6">
-          {([['bookings', 'Payments'], ['holds', 'Card holds'], ['unmatched', 'Unmatched & refunds']] as const).map(([key, label]) => (
+          {TABS.map(({ key, label }) => (
             <button
               key={key}
               onClick={() => setTab(key)}
@@ -169,7 +172,7 @@ export default function PaymentsPage() {
               }`}
             >
               {label}
-              {key === 'unmatched' && waiting > 0 && (
+              {key === 'refunds' && waiting > 0 && (
                 <span className="ml-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
                   {waiting}
                 </span>
@@ -181,12 +184,9 @@ export default function PaymentsPage() {
 
       {tab === 'holds' && <PreauthHolds />}
 
-      {tab === 'unmatched' && (
-        <>
-          <BookingRefunds onChanged={countWaiting} />
-          <UnmatchedPayments onChanged={countWaiting} />
-        </>
-      )}
+      {tab === 'refunds' && <Refunds onCount={setWaiting} />}
+
+      {tab === 'bank' && <BankTransactions onRefunds={() => setTab('refunds')} />}
 
       {tab === 'bookings' && (<>
       {/* Stats */}

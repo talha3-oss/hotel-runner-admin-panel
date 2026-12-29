@@ -258,10 +258,10 @@ export default function Header() {
 
                   <button
                     type="button"
-                    onClick={() => { setBellOpen(false); router.push('/dashboard/payments?tab=unmatched') }}
+                    onClick={() => { setBellOpen(false); router.push('/dashboard/payments?tab=refunds') }}
                     className="w-full px-4 py-2.5 text-xs font-semibold text-primary-600 hover:bg-gray-50 border-t border-gray-100 text-left"
                   >
-                    Open Payments → Unmatched &amp; refunds
+                    Open Refunds
                   </button>
                 </div>
               )}

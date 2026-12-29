@@ -4306,9 +4306,8 @@ export default function SettingsPage() {
                         </button>
                       </div>
                       <p className="mt-1.5 max-w-lg text-xs text-gray-400">
-                        Charges nothing — save first. Money the bank is holding that no booking
-                        belongs to now lives under <strong>Payments &rarr; Unmatched &amp;
-                        refunds</strong>, where it can be read row by row; it was never a setting.
+                        Charges nothing — save first. Money to give back to a guest is listed under{' '}
+                        <strong>Payments &rarr; Refunds</strong>.
                       </p>
                     </div>
                     <button type="submit" disabled={paySaving} className="px-5 py-2 text-sm font-semibold bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">

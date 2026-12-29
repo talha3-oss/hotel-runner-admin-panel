@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { BookingRecord } from '../../../lib/api'
-import RefundButton from '../../../components/RefundButton'
+import { RefundButton } from '../../../components/RefundButton'
 import { formatMoney } from '../../../lib/currency'
 
 /** When this customer pays, and what went wrong if anything did.

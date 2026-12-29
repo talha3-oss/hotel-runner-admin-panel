@@ -64,7 +64,7 @@ export default function PreauthHolds() {
           </p>
           <ul className="mt-1.5 list-disc space-y-0.5 pl-4">
             <li>Cancelled before the charge: the hold is released and nothing is taken.</li>
-            <li>Cancelled after the charge: the cancellation fee is kept and the rest is refunded by hand, under Unmatched &amp; refunds.</li>
+            <li>Cancelled after the charge: the cancellation fee is kept and the rest is refunded by hand, under Refunds.</li>
           </ul>
         </div>
         <button
