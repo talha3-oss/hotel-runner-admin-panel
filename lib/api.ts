@@ -1801,7 +1801,7 @@ export interface BookingRecord {
    *  written before the gateway existed, or taken at the desk.
    *
    *  `paymentRef` is the bank's transaction id and `paymentMerchantRef`
-   *  is the LUXP-… we sent with it, which their dashboard shows as the
+   *  is the LUX-…-… we sent with it, which their dashboard shows as the
    *  Merchant Reference Number — the two numbers somebody needs to match
    *  a line here against a line there by hand. */
   paymentProvider?: string | null
@@ -2989,7 +2989,7 @@ export interface BookingDraftRow {
   amount: number
   currency: string
   mode: string
-  /** One LUXP- per attempt at the card form. Also what to search for on
+  /** One reference per attempt at the card form. Also what to search for on
    *  Payments when there is money to account for. */
   references: string[]
   createdAt: string

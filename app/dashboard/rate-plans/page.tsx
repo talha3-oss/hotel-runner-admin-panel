@@ -684,7 +684,7 @@ export default function RatePlansPage() {
                 />
                 <p className="mt-1 text-xs text-gray-400">
                   Shown on the booking site exactly as written. End the sentence without a full stop
-                  &mdash; &ldquo;&hellip;until 3:00 PM (local time) on&rdquo; &mdash; and the site
+                  &mdash; &ldquo;You can cancel free of charge until&rdquo; &mdash; and the site
                   finishes it with the date that guest has to cancel by, worked out from their
                   arrival and the free window under Settings &rarr; Cancellation Charges. Finish the
                   sentence yourself and nothing is added.

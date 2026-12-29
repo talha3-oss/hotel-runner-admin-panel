@@ -22,6 +22,7 @@ import {
 import { formatMoney } from '../../../../lib/currency'
 import { RoomLines, RoomOption } from '../RoomPicker'
 import PaymentSchedule from '../PaymentSchedule'
+import { useConfirm } from '../../../../components/ConfirmProvider'
 import {
   ExtrasPicker, ExtrasRoom, PickedExtra, extrasPayload, pickedFromBooking, readHotelExtras,
   extrasWithBooked, pickedAfterRemoval,
@@ -195,8 +196,23 @@ export default function BookingPage() {
   // gateway payment behind it. A card payment's status is the bank's
   // answer, and the server refuses to let it be typed over.
   const [payMarking, setPayMarking] = useState(false)
+  const askConfirm = useConfirm()
   const markPaid = async (paid: boolean) => {
     if (!booking) return
+    // Asked first, both ways: one stray press used to write it straight away.
+    const owed = fmt(Number(booking.amountDue) > 0 ? Number(booking.amountDue) : Number(booking.total))
+    const sure = await askConfirm(paid
+      ? {
+          title: 'Mark this booking as paid?',
+          lines: [`${booking.bookingRef} — ${owed}`, 'Only confirm if the hotel has already received this money. Nothing is charged to the guest’s card.'],
+          confirmLabel: 'Confirm', tone: 'primary',
+        }
+      : {
+          title: 'Mark this booking as unpaid?',
+          lines: [booking.bookingRef, 'The money will show as still to be collected. Nothing is returned to the guest.'],
+          confirmLabel: 'Confirm', tone: 'primary',
+        })
+    if (!sure) return
     const token = localStorage.getItem('adminToken')
     if (!token) return
     setPayMarking(true)
