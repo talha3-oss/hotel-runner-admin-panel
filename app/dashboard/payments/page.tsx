@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import {
   MagnifyingGlassIcon,
@@ -14,6 +14,8 @@ import {
 } from '@heroicons/react/24/outline'
 import { fetchAdminBookings, BookingRecord } from '../../../lib/api'
 import { formatMoneyExact } from '../../../lib/currency'
+import { ANY_DATE, DateRange, instantsOf } from '../../../lib/dateRange'
+import DateRangeFilter from '../../../components/DateRangeFilter'
 
 // Loaded only when the tab is opened. It talks to the bank on mount, and
 // most visits to this screen are to look at bookings.
@@ -25,6 +27,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3402'
 
 const PAYMENT_STATUS_STYLES: Record<string, string> = {
   PAID: 'bg-green-100 text-green-800',
+  PARTIAL: 'bg-orange-100 text-orange-800',
   PENDING: 'bg-yellow-100 text-yellow-800',
   FAILED: 'bg-red-100 text-red-800',
   REFUNDED: 'bg-gray-100 text-gray-700',
@@ -43,14 +46,14 @@ function methodIcon(method: string) {
 
 function statusIcon(status: string) {
   if (status === 'PAID') return <CheckCircleIcon className="h-4 w-4 text-green-500" />
-  if (status === 'PENDING') return <ClockIcon className="h-4 w-4 text-yellow-500" />
+  if (status === 'PENDING' || status === 'PARTIAL') return <ClockIcon className="h-4 w-4 text-yellow-500" />
   return <XCircleIcon className="h-4 w-4 text-red-500" />
 }
 
 /** One question to a tab, and the line under the heading that asks it. */
 const TABS = [
   { key: 'bookings', label: 'Payments', about: 'What each booking has paid.' },
-  { key: 'holds', label: 'Card holds', about: 'Flexible bookings whose card is on hold until the hotel\u2019s cut-off.' },
+  { key: 'holds', label: 'Card holds', about: 'Flexible bookings whose card the bank holds, and what became of each. All of it happens by itself.' },
   { key: 'refunds', label: 'Refunds', about: 'Guests who are owed money back.' },
   { key: 'bank', label: 'Bank transactions', about: 'Everything on the bank\u2019s record, for looking a payment up.' },
 ] as const
@@ -61,25 +64,31 @@ export default function PaymentsPage() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [totals, setTotals] = useState<{ collected: number; paid: number; toCollect: number; unpaid: number } | null>(null)
+  // What is typed, and what has been searched for.
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [methodFilter, setMethodFilter] = useState('all')
-  const [page, setPage] = useState(1)
+  const [asked, setAsked] = useState<{ search: string; status: string; method: string; booked: DateRange; page: number }>(
+    { search: '', status: '', method: '', booked: ANY_DATE, page: 1 }
+  )
+  const { page } = asked
+  // Any change of filter starts again from the first page.
+  const filter = (change: Partial<typeof asked>) => setAsked(old => ({ ...old, page: 1, ...change }))
   const [selected, setSelected] = useState<BookingRecord | null>(null)
   const [tab, setTab] = useState<Tab>('bookings')
   const limit = 20
 
-  // How many payments are waiting, for the red count on the third tab.
+  // How many refunds are waiting and how many held cards are in trouble, for
+  // the red counts on their tabs.
   //
   // The tab is where somebody actually deals with them, so it is where
   // the number belongs -- the bell in the header says the same thing from
   // the other side of the panel. Both read the one server figure, so
   // neither can be the one that is wrong.
   //
-  // Asked on arrival and after a refund is recorded. The screen behind the tab fetches live when it
-  // is opened and the server caches the figure, so there is nothing to
-  // gain from polling here as well.
+  // Asked on arrival. The screen behind the tab fetches live when it is
+  // opened, so there is nothing to gain from polling here as well.
   const [waiting, setWaiting] = useState(0)
+  const [heldTrouble, setHeldTrouble] = useState(0)
   const countWaiting = useCallback(async () => {
     try {
       const token = localStorage.getItem('adminToken') || ''
@@ -87,6 +96,7 @@ export default function PaymentsPage() {
         headers: { Authorization: `Bearer ${token}` },
       })
       const data = await res.json()
+      setHeldTrouble(Number(data?.holds) || 0)
       // The refunds are known even when the bank is not answering.
       setWaiting((Number(data?.needsAttention) || 0) + (Number(data?.refunds) || 0))
     } catch {
@@ -108,47 +118,40 @@ export default function PaymentsPage() {
     if (found) setTab(found.key)
   }, [])
 
-  const load = useCallback(async (q: string, status: string, p: number) => {
+  const latest = useRef(0)
+  const load = useCallback(async () => {
+    const mine = ++latest.current
     setLoading(true)
+    setError('')
     try {
-      const token = localStorage.getItem('adminToken') || ''
-      const result = await fetchAdminBookings(token, {
-        ...(q ? { search: q } : {}),
-        ...(status !== 'all' ? { status } : {}),
-        page: p,
-        limit,
+      const { from, to } = instantsOf(asked.booked)
+      const result = await fetchAdminBookings(localStorage.getItem('adminToken') || '', {
+        search: asked.search, paymentStatus: asked.status, method: asked.method,
+        bookedFrom: from, bookedTo: to, totals: '1', page: asked.page, limit,
       })
+      // A slower answer to an earlier question must not land on this one.
+      if (mine !== latest.current) return
       if (result?.success) {
         setBookings(result.bookings || [])
         setTotal(result.total || 0)
+        setTotals(result.totals || null)
       } else {
         setError(result?.message || 'Failed to load payments.')
       }
     } catch {
-      setError('Could not reach server.')
+      if (mine === latest.current) setError('Could not reach server.')
     } finally {
-      setLoading(false)
+      if (mine === latest.current) setLoading(false)
     }
-  }, [])
-
-  useEffect(() => { load(search, statusFilter, page) }, [])
+  }, [asked])
+  useEffect(() => { void load() }, [load])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
-    setPage(1)
-    load(search, statusFilter, 1)
+    filter({ search: search.trim() })
   }
 
-  const filtered = methodFilter === 'all'
-    ? bookings
-    : bookings.filter(b => {
-        return b.paymentMethod === methodFilter
-      })
-
-  const paid = bookings.filter(b => b.paymentStatus === 'PAID')
-  const pending = bookings.filter(b => b.paymentStatus === 'PENDING')
-  const totalRevenue = paid.reduce((s, b) => s + (b.total || 0), 0)
-  const pendingRevenue = pending.reduce((s, b) => s + (b.total || 0), 0)
+  const counts: Record<Tab, number> = { bookings: 0, holds: heldTrouble, refunds: waiting, bank: 0 }
 
   return (
     <div className="space-y-6">
@@ -160,7 +163,7 @@ export default function PaymentsPage() {
       </div>
 
       <div className="border-b border-gray-200">
-        <nav className="-mb-px flex gap-6">
+        <nav className="-mb-px flex gap-6 overflow-x-auto">
           {TABS.map(({ key, label }) => (
             <button
               key={key}
@@ -172,9 +175,9 @@ export default function PaymentsPage() {
               }`}
             >
               {label}
-              {key === 'refunds' && waiting > 0 && (
+              {counts[key] > 0 && (
                 <span className="ml-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
-                  {waiting}
+                  {counts[key]}
                 </span>
               )}
             </button>
@@ -189,13 +192,13 @@ export default function PaymentsPage() {
       {tab === 'bank' && <BankTransactions onRefunds={() => setTab('refunds')} />}
 
       {tab === 'bookings' && (<>
-      {/* Stats */}
+      {/* Over every booking the filters below let through, not this page. */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Collected Revenue', value: fmtCurrency(totalRevenue), icon: CurrencyPoundIcon, color: 'bg-emerald-50 text-emerald-600' },
-          { label: 'Paid Bookings', value: paid.length.toString(), icon: CheckCircleIcon, color: 'bg-green-50 text-green-600' },
-          { label: 'Pending Revenue', value: fmtCurrency(pendingRevenue), icon: ClockIcon, color: 'bg-yellow-50 text-yellow-600' },
-          { label: 'Pending Payments', value: pending.length.toString(), icon: BanknotesIcon, color: 'bg-orange-50 text-orange-600' },
+          { label: 'Collected', value: totals ? fmtCurrency(totals.collected) : '—', icon: CurrencyPoundIcon, color: 'bg-emerald-50 text-emerald-600' },
+          { label: 'Fully paid bookings', value: totals ? String(totals.paid) : '—', icon: CheckCircleIcon, color: 'bg-green-50 text-green-600' },
+          { label: 'Still to collect', value: totals ? fmtCurrency(totals.toCollect) : '—', icon: ClockIcon, color: 'bg-yellow-50 text-yellow-600' },
+          { label: 'Bookings not fully paid', value: totals ? String(totals.unpaid) : '—', icon: BanknotesIcon, color: 'bg-orange-50 text-orange-600' },
         ].map(({ label, value, icon: Icon, color }) => (
           <div key={label} className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
             <div className="flex items-start gap-3">
@@ -213,8 +216,8 @@ export default function PaymentsPage() {
 
       {/* Filters */}
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
-        <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-3">
-          <div className="flex-1 relative">
+        <form onSubmit={handleSearch} className="flex flex-wrap gap-3">
+          <div className="relative min-w-[14rem] flex-1 lg:basis-3/4">
             <MagnifyingGlassIcon className="h-4 w-4 absolute left-3 top-3 text-gray-400" />
             <input
               type="text"
@@ -224,30 +227,32 @@ export default function PaymentsPage() {
               onChange={e => setSearch(e.target.value)}
             />
           </div>
+          <button type="submit" className="px-4 py-2 text-sm font-medium bg-primary-600 text-white rounded-lg hover:bg-primary-700">
+            Search
+          </button>
           <select
             className="text-sm px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-            value={statusFilter}
-            onChange={e => { setStatusFilter(e.target.value); setPage(1); load(search, e.target.value, 1) }}
+            value={asked.status}
+            onChange={e => filter({ status: e.target.value })}
           >
-            <option value="all">All Status</option>
+            <option value="">All Status</option>
             <option value="PAID">Paid</option>
+            <option value="PARTIAL">Part paid</option>
             <option value="PENDING">Pending</option>
           </select>
           <select
             className="text-sm px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-            value={methodFilter}
-            onChange={e => setMethodFilter(e.target.value)}
+            value={asked.method}
+            onChange={e => filter({ method: e.target.value })}
           >
-            <option value="all">All Methods</option>
+            <option value="">All Methods</option>
             <option value="now">Pay Now</option>
             <option value="hold">Card pre-authorised</option>
             <option value="later">Pay later</option>
             <option value="partial">Part paid</option>
             <option value="hotel">Pay at Hotel</option>
           </select>
-          <button type="submit" className="px-4 py-2 text-sm font-medium bg-primary-600 text-white rounded-lg hover:bg-primary-700">
-            Search
-          </button>
+          <DateRangeFilter of="Booked" value={asked.booked} onChange={booked => filter({ booked })} />
         </form>
       </div>
 
@@ -270,10 +275,10 @@ export default function PaymentsPage() {
               {loading && (
                 <tr><td colSpan={9} className="px-5 py-10 text-center text-sm text-gray-400">Loading…</td></tr>
               )}
-              {!loading && filtered.length === 0 && (
+              {!loading && bookings.length === 0 && (
                 <tr><td colSpan={9} className="px-5 py-10 text-center text-sm text-gray-400">No payment records found.</td></tr>
               )}
-              {!loading && filtered.map(b => (
+              {!loading && bookings.map(b => (
                 <tr key={b.id} className="hover:bg-gray-50 transition-colors">
                   <td className="px-5 py-3.5 whitespace-nowrap text-sm font-mono font-semibold text-gray-900">{b.bookingRef}</td>
                   <td className="px-5 py-3.5 whitespace-nowrap text-sm text-gray-700">{b.firstName} {b.lastName}</td>
@@ -325,12 +330,12 @@ export default function PaymentsPage() {
             <div className="flex gap-2">
               <button
                 disabled={page === 1}
-                onClick={() => { const p = page - 1; setPage(p); load(search, statusFilter, p) }}
+                onClick={() => filter({ page: page - 1 })}
                 className="px-3 py-1 border border-gray-300 rounded-md disabled:opacity-40 hover:bg-gray-50"
               >Prev</button>
               <button
                 disabled={page * limit >= total}
-                onClick={() => { const p = page + 1; setPage(p); load(search, statusFilter, p) }}
+                onClick={() => filter({ page: page + 1 })}
                 className="px-3 py-1 border border-gray-300 rounded-md disabled:opacity-40 hover:bg-gray-50"
               >Next</button>
             </div>

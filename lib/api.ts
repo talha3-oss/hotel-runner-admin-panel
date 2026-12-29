@@ -992,16 +992,22 @@ export interface HoldRow {
   transactionId: string | null
   reference: string | null
   state: 'held' | 'releasing' | 'charged' | 'released' | 'cancelled' | 'refused'
+  /** When the bank took the hold. */
+  heldAt?: string | null
   chargeAt: string | null
   endedAt: string | null
   taken: number
-  problem: string | null
+  /** Why somebody should look at it, or null. */
+  attention?: string | null
   ifCancelled: { kept: number; released: number } | null
   refund: BookingRefund | null
 }
 
-async function readPayments<T>(token: string, path: string): Promise<{ success: boolean; message?: string } & T> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/${path}`, {
+/** Two instants, the second not included. See lib/dateRange. */
+type Between = { from?: string; to?: string }
+
+async function readPayments<T>(token: string, path: string, between: Between = {}): Promise<{ success: boolean; message?: string } & T> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/${path}?${new URLSearchParams(between)}`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store',
   })
@@ -1028,9 +1034,10 @@ export interface BankPayment {
   waiting: boolean
 }
 
-/** Asks the bank, so it takes seconds and can fail on its own. */
-export async function fetchBankPayments(token: string, hours = 48): Promise<{ ok: boolean; reason?: string; rows?: BankPayment[] }> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/unmatched?hours=${hours}`, {
+/** Asks the bank, so it takes seconds and can fail on its own. The last two
+ *  days, or those asked for. `more` means there were too many to send. */
+export async function fetchBankPayments(token: string, between: Between = {}): Promise<{ ok: boolean; reason?: string; rows?: BankPayment[]; more?: boolean }> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/payments/unmatched?${new URLSearchParams(between)}`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store',
   })
@@ -1048,8 +1055,9 @@ export async function actOnPayment(token: string, transactionId: string, act: Pa
   return res.json()
 }
 
-export const fetchRefunds = (token: string) => readPayments<{ rows?: RefundRow[] }>(token, 'refunds')
-export const fetchCardHolds = (token: string) => readPayments<{ rows?: HoldRow[]; deskHolds?: number }>(token, 'preauths')
+/** All that is owed, and what was given back in those days. */
+export const fetchRefunds = (token: string, between?: Between) => readPayments<{ rows?: RefundRow[] }>(token, 'refunds', between)
+export const fetchCardHolds = (token: string, between?: Between) => readPayments<{ rows?: HoldRow[]; deskHolds?: number }>(token, 'preauths', between)
 
 /** Record that a booking has been refunded at the bank. Sends the bank
  *  nothing; the server writes the name of whoever is signed in. */
@@ -1956,6 +1964,9 @@ export async function fetchAdminBookings(
   query: {
     search?: string; status?: string; page?: number; limit?: number
     from?: string; to?: string
+    /** The Payments screen's: whether it is paid, how, and when it was
+     *  booked, as instants. `totals` asks for the money over all of them. */
+    paymentStatus?: string; method?: string; bookedFrom?: string; bookedTo?: string; totals?: '1'
     /** One property's bookings. Matched on the hotel's name too, because
      *  bookings taken before hotelId existed carry only the name. */
     hotelId?: string

@@ -1,9 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowPathIcon } from '@heroicons/react/24/outline'
+import DateRangeFilter from './DateRangeFilter'
 import { PaymentButton, RefundButton } from './RefundButton'
+import { ANY_DATE, DateRange, instantsOf, within } from '../lib/dateRange'
 import { BankPayment, RefundRow, fetchBankPayments, fetchRefunds } from '../lib/api'
 
 const when = (value: string | null | undefined) =>
@@ -36,35 +38,44 @@ export default function Refunds({ onCount }: { onCount?: (waiting: number) => vo
   const [loading, setLoading] = useState(true)
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null)
   const [view, setView] = useState<'due' | 'done'>('due')
+  const [range, setRange] = useState<DateRange>(ANY_DATE)
 
+  const latest = useRef(0)
+  const loadOurs = useCallback((days: DateRange) => {
+    const mine = ++latest.current
+    return fetchRefunds(localStorage.getItem('adminToken') || '', instantsOf(days))
+      .then(res => { if (!res.success) throw new Error(); if (mine === latest.current) { setRows(res.rows || []); setError('') } })
+      .catch(() => { if (mine === latest.current) setError('Could not read the refunds just now.') })
+  }, [])
+  const loadBank = useCallback(() =>
+    fetchBankPayments(localStorage.getItem('adminToken') || '')
+      .then(res => setBank({ rows: res.rows || [], problem: res.ok ? '' : res.reason || 'The bank did not answer.' }))
+      .catch(() => setBank({ rows: [], problem: 'The bank did not answer.' })), [])
   const load = useCallback(async () => {
-    const token = localStorage.getItem('adminToken') || ''
     setLoading(true)
     // Our own list is shown the moment it arrives. The bank takes seconds, and
     // may not answer at all.
-    const ours = fetchRefunds(token)
-      .then(res => { if (!res.success) throw new Error(); setRows(res.rows || []); setError('') })
-      .catch(() => setError('Could not read the refunds just now.'))
-    const theirs = fetchBankPayments(token)
-      .then(res => setBank({ rows: res.rows || [], problem: res.ok ? '' : res.reason || 'The bank did not answer.' }))
-      .catch(() => setBank({ rows: [], problem: 'The bank did not answer.' }))
-    await Promise.all([ours, theirs])
+    await Promise.all([loadOurs(range), loadBank()])
     setLoading(false)
-  }, [])
-  useEffect(() => { void load() }, [load])
+  }, [loadOurs, loadBank, range])
+  // New dates are a question for our own list only, not for the bank again.
+  useEffect(() => { void loadOurs(range) }, [loadOurs, range])
+  useEffect(() => { void loadBank().then(() => setLoading(false)) }, [loadBank])
 
   const known = new Set((rows || []).flatMap(r => r.payments.flatMap(p => [p.transactionId, p.reference])).filter(Boolean))
   const extra = (bank?.rows || [])
     .filter(p => !p.booking && !p.returned && !p.willBeBooked && !known.has(p.transactionId) && !known.has(p.reference))
     .map(fromBank)
   const all: Line[] = [...extra, ...(rows || [])]
-  const due = all.filter(r => !r.refund.at)
-  const done = all.filter(r => r.refund.at)
+  // One still owed goes by the day it became owed, one given back by that day.
+  const owed = all.filter(r => !r.refund.at)
+  const due = owed.filter(r => within(r.at, range))
+  const done = all.filter(r => r.refund.at && within(r.refund.at, range))
   const shown = view === 'due' ? due : done
 
-  // The number on the tab is this list's, so the two cannot disagree.
+  // The number on the tab is this list's, whatever dates are chosen, so the two cannot disagree.
   const ready = rows !== null && bank !== null
-  useEffect(() => { if (ready) onCount?.(due.length) }, [ready, due.length, onCount])
+  useEffect(() => { if (ready) onCount?.(owed.length) }, [ready, owed.length, onCount])
 
   const finished = (r: { ok: boolean; text: string }) => { setSaid(r); void load() }
 
@@ -82,10 +93,13 @@ export default function Refunds({ onCount }: { onCount?: (waiting: number) => vo
             {label} <span className={view === key ? 'text-white/70' : 'text-gray-400'}>{count}</span>
           </button>
         ))}
+        <div className="ml-auto">
+          <DateRangeFilter of={view === 'due' ? 'Owed' : 'Refunded'} value={range} onChange={setRange} />
+        </div>
         <button
           onClick={() => void load()}
           disabled={loading}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
         >
           <ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           Refresh
@@ -111,9 +125,15 @@ export default function Refunds({ onCount }: { onCount?: (waiting: number) => vo
         {shown.length === 0 ? (
           <div className="px-4 py-14 text-center">
             <p className="text-sm font-medium text-gray-700">
-              {rows === null ? (error ? 'Not available' : 'Loading…') : view === 'due' ? 'No refunds to make' : 'No refunds in the last 90 days'}
+              {rows === null ? (error ? 'Not available' : 'Loading…') : range.preset !== 'any' ? 'Nothing on these dates' : view === 'due' ? 'No refunds to make' : 'No refunds recorded yet'}
             </p>
-            {rows !== null && view === 'due' && (
+            {rows !== null && view === 'due' && due.length < owed.length && (
+              <p className="mt-1 text-sm text-red-700">
+                {owed.length} still to refund from other dates.{' '}
+                <button onClick={() => setRange(ANY_DATE)} className="font-semibold underline">Show all</button>
+              </p>
+            )}
+            {rows !== null && view === 'due' && owed.length === 0 && (
               <p className="mt-1 text-sm text-gray-400">
                 When a paid booking is cancelled and money is owed back, it appears here on its own.
               </p>
