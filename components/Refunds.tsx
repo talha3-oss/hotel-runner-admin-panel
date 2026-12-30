@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowPathIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon } from '@heroicons/react/24/outline'
 import DateRangeFilter from './DateRangeFilter'
 import { PaymentButton, RefundButton } from './RefundButton'
+import { downloadCsv, exactly } from '../lib/csv'
 import { ANY_DATE, DateRange, instantsOf, within } from '../lib/dateRange'
 import { BankPayment, RefundRow, fetchBankPayments, fetchRefunds } from '../lib/api'
 
@@ -27,10 +28,30 @@ const fromBank = (p: BankPayment): Line => ({
   refund: { due: p.amount, most: p.amount, at: null, amount: null, by: null },
 })
 
+/** What the bank can be asked to refund: money it really took. */
+const forBank = (lines: Line[]) => lines.filter(r => !r.held && r.payments.length > 0)
+
+/** The list as the bank needs it, one line to a refund. The guest's email and
+ *  the name of whoever recorded it are ours, and stay out of it. */
+function saveForBank(lines: Line[], view: 'due' | 'done') {
+  const day = new Date().toLocaleDateString('en-CA')
+  downloadCsv(`luxotel-refunds-${view === 'due' ? 'to-refund' : 'marked-refunded'}-${day}.csv`, [
+    ['Bank reference', 'Transaction ID', 'Refund amount', 'Currency', 'Amount paid', 'Guest', 'Booking', 'Hotel', view === 'due' ? 'Owed since' : 'Marked as refunded'],
+    ...lines.map(r => [
+      r.payments.map(p => p.reference).filter(Boolean).join(' + '),
+      r.payments.length === 1
+        ? exactly(r.payments[0].transactionId)
+        : r.payments.map(p => `${p.transactionId} (${p.amount} ${r.currency})`).join(' + '),
+      r.refund.at ? r.refund.amount : r.refund.due,
+      r.currency, r.paid, r.guest, r.bookingRef, r.hotel, when(r.refund.at || r.at),
+    ]),
+  ])
+}
+
 /** Everyone who is owed money back, in one list, and who gave it to them.
  *
  *  A cancelled booking and a payment that never became one are the same job
- *  here: refund it at the bank, then say so. */
+ *  here: have the bank refund it, then say so. */
 export default function Refunds({ onCount }: { onCount?: (waiting: number) => void }) {
   const [rows, setRows] = useState<RefundRow[] | null>(null)
   const [bank, setBank] = useState<{ rows: BankPayment[]; problem: string } | null>(null)
@@ -72,6 +93,7 @@ export default function Refunds({ onCount }: { onCount?: (waiting: number) => vo
   const due = owed.filter(r => within(r.at, range))
   const done = all.filter(r => r.refund.at && within(r.refund.at, range))
   const shown = view === 'due' ? due : done
+  const sendable = forBank(shown)
 
   // The number on the tab is this list's, whatever dates are chosen, so the two cannot disagree.
   const ready = rows !== null && bank !== null
@@ -104,11 +126,20 @@ export default function Refunds({ onCount }: { onCount?: (waiting: number) => vo
           <ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           Refresh
         </button>
+        <button
+          onClick={() => saveForBank(sendable, view)}
+          disabled={sendable.length === 0}
+          title="The refunds on this tab and these dates, as a file for the bank"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        >
+          <ArrowDownTrayIcon className="h-4 w-4" />
+          Export CSV
+        </button>
       </div>
 
       {view === 'due' && due.length > 0 && (
         <p className="text-sm text-gray-600">
-          <strong>1.</strong> Refund the guest in the bank&rsquo;s portal. <strong>2.</strong> Press &ldquo;Mark as refunded&rdquo; here.
+          <strong>1.</strong> Export the list and send it to the bank. <strong>2.</strong> When the bank has refunded a guest, press &ldquo;Mark as refunded&rdquo;.
         </p>
       )}
       {said && (

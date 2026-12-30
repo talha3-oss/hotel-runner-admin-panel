@@ -68,7 +68,7 @@ function AskButton({ label, quiet = false, title, lines, warning, amount, yes, r
 }
 
 const token = () => localStorage.getItem('adminToken') || ''
-const AT_THE_BANK = 'Refund the guest in the bank’s portal first. This only records it, under your name.'
+const AT_THE_BANK = 'The bank makes the refund. This only records it, under your name.'
 
 /** "I have refunded this at the bank", for a cancelled booking.
  *
