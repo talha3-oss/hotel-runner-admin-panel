@@ -1266,6 +1266,8 @@ export default function SettingsPage() {
       const token = localStorage.getItem('adminToken') || ''
       const res = await updateAdminMe(token, { currentPassword, newPassword })
       if (res?.success) {
+        // Every sign-in from before the change is over, this one included.
+        if (res.token) localStorage.setItem('adminToken', res.token)
         setCurrentPassword(''); setNewPassword(''); setConfirmPassword('')
         setPwMsg({ ok: true, text: 'Password changed successfully.' })
       } else setPwMsg({ ok: false, text: res?.message || 'Failed to change password.' })
