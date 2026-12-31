@@ -2263,6 +2263,8 @@ export interface Maintenance {
   on: boolean
   since: string | null
   by: string | null
+  /** Whether a password lets somebody in while it is closed. Never the password. */
+  hasPassword: boolean
   page: MaintenancePage
   standard: MaintenancePage
   kinds: { type: string; label: string; fields: string[]; sizes: Record<string, { min: number; max: number; usual: number }> }[]
@@ -2281,6 +2283,9 @@ async function maintenanceCall<T>(token: string, path = '', body?: unknown): Pro
 export const fetchMaintenance = (token: string) => maintenanceCall<Maintenance>(token)
 export const switchMaintenance = (token: string, on: boolean) => maintenanceCall<Maintenance>(token, '/switch', { on })
 export const saveMaintenancePage = (token: string, page: MaintenancePage) => maintenanceCall<Maintenance>(token, '/page', { page })
+/** An empty one takes the password away. */
+export const setMaintenancePassword = (token: string, password: string) =>
+  maintenanceCall<Maintenance>(token, '/password', { password })
 /** Pictures of ours come with {{assets}} in front, for the caller to fill. */
 export const previewMaintenance = (token: string, page: MaintenancePage) =>
   maintenanceCall<{ success: boolean; html?: string; message?: string }>(token, '/preview', { page })

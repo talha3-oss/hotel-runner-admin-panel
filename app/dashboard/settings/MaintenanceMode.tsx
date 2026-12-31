@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { ChevronDownIcon, ChevronUpIcon, EyeIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import {
-  API_BASE_URL, fetchMaintenance, previewMaintenance, saveMaintenancePage, switchMaintenance,
+  API_BASE_URL, fetchMaintenance, previewMaintenance, saveMaintenancePage, setMaintenancePassword, switchMaintenance,
   type Maintenance, type MaintenanceBlock, type MaintenancePage,
 } from '../../../lib/api'
 import { useCan } from '../../../components/Allow'
@@ -15,7 +15,8 @@ import { tellMaintenance } from '../../../components/MaintenanceBanner'
 // Closing the website, and what visitors see while it is closed.
 //
 // The switch and the page are saved apart: changing a word must not close the
-// website, and closing it must not publish a half-written page.
+// website, and closing it must not publish a half-written page. The password that
+// lets the team in is a third thing, saved on its own too.
 
 const RichTextEditor = dynamic(() => import('../../../components/RichTextEditor'), { ssr: false })
 
@@ -59,6 +60,8 @@ export default function MaintenanceMode() {
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [preview, setPreview] = useState('')
+  const [password, setPassword] = useState('')
+  const [passwordNote, setPasswordNote] = useState('')
 
   const show = (result: Maintenance) => { setNow(result); setPage(result.page) }
 
@@ -75,13 +78,13 @@ export default function MaintenanceMode() {
   if (error) return <p className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
   if (!now || !page) return <p className="text-sm text-gray-500">Loading…</p>
 
-  /** One press at a time, and whatever goes wrong is said beside the buttons. */
-  const run = async (work: (token: string) => Promise<string>) => {
+  /** One press at a time, and whatever goes wrong is said beside the button. */
+  const run = async (work: (token: string) => Promise<string>, say = setNote) => {
     const token = localStorage.getItem('adminToken')
     if (!token) return
     setBusy(true)
-    setNote('')
-    try { setNote(await work(token)) } catch { setNote('Unable to connect to server.') } finally { setBusy(false) }
+    say('')
+    try { say(await work(token)) } catch { say('Unable to connect to server.') } finally { setBusy(false) }
   }
 
   const flip = async () => {
@@ -93,6 +96,9 @@ export default function MaintenanceMode() {
             'Every visitor will see your maintenance page instead of the website. Nobody can search, book, pay or sign in.',
             'This panel keeps working, and so does RateTiger, so bookings from other sites still come in.',
             'Emails that send guests to the website wait until it is open again.',
+            now.hasPassword
+              ? 'Anybody with the password can still use the website.'
+              : 'No password is set, so your team cannot see the website either.',
             ...(changed ? ['The changes you have not saved are not on the page yet.'] : []),
           ],
           warning: 'The website stays closed until somebody opens it here.',
@@ -113,6 +119,27 @@ export default function MaintenanceMode() {
       tellMaintenance(result.on)
       return result.on ? 'The website is closed.' : 'The website is open.'
     })
+  }
+
+  const keepPassword = async (next: string) => {
+    // Only somebody who is already in can be put out by this.
+    if (now.hasPassword) {
+      const ok = await askConfirm({
+        title: next ? 'Change the password?' : 'Remove the password?',
+        lines: [next
+          ? 'Everybody who came in with the old one is put out, and needs the new one.'
+          : 'Everybody who came in with it is put out, and nobody can see the website while it is closed.'],
+        confirmLabel: next ? 'Yes, change it' : 'Yes, remove it',
+      })
+      if (!ok) return
+    }
+    await run(async (token) => {
+      const result = await setMaintenancePassword(token, next)
+      if (!result.success) return result.message || 'Could not save that.'
+      setNow(result)
+      setPassword('')
+      return next ? 'Password saved.' : 'Password removed.'
+    }, setPasswordNote)
   }
 
   const save = () => run(async (token) => {
@@ -184,7 +211,7 @@ export default function MaintenanceMode() {
           <h3 className="text-lg font-medium text-gray-900">Maintenance mode</h3>
           <p className="mt-1 text-sm text-gray-600">
             {now.on
-              ? 'The website is closed. Visitors see the page below, and nobody can book.'
+              ? `The website is closed. Visitors see the page below, and ${now.hasPassword ? 'only somebody with the password can book' : 'nobody can book'}.`
               : 'The website is open. Turn this on to close it and show the page below instead.'}
           </p>
           {now.on && now.since && (
@@ -195,6 +222,34 @@ export default function MaintenanceMode() {
         </div>
         <Switch on={now.on} onClick={flip} disabled={busy || !mayEdit} label="Maintenance mode" />
       </div>
+
+      <fieldset disabled={!mayEdit} className="rounded-lg border border-gray-200 bg-white p-5">
+        <h4 className="text-base font-medium text-gray-900">Password for your team</h4>
+        <p className="mt-0.5 text-sm text-gray-600">
+          {now.hasPassword
+            ? 'A password is set. The maintenance page has “Enter using password” on it, and whoever gives it can use the whole website for 7 days.'
+            : 'Set one to let your team use the website while it is closed to everybody else.'}
+        </p>
+        <p className="mt-1 text-xs text-gray-500">Bookings and payments made that way are real ones.</p>
+        <form className="mt-3 flex flex-wrap items-center gap-2"
+              onSubmit={(e) => { e.preventDefault(); if (password.trim()) keepPassword(password.trim()) }}>
+          <input value={password} onChange={(e) => { setPassword(e.target.value); setPasswordNote('') }}
+                 aria-label="Password" autoComplete="off" maxLength={72}
+                 placeholder={now.hasPassword ? 'New password' : 'At least 6 characters'}
+                 className="w-full max-w-xs rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" />
+          <button type="submit" disabled={busy || !password.trim()}
+                  className="rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50">
+            {now.hasPassword ? 'Change password' : 'Save password'}
+          </button>
+          {now.hasPassword && (
+            <button type="button" disabled={busy} onClick={() => keepPassword('')}
+                    className="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50">
+              Remove
+            </button>
+          )}
+          <span className="text-sm text-gray-600">{passwordNote}</span>
+        </form>
+      </fieldset>
 
       <fieldset disabled={!mayEdit} className="space-y-5 rounded-lg border border-gray-200 bg-white p-5">
         <div>
