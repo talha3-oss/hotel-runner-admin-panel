@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import Sidebar from '../../components/Sidebar'
 import Header from '../../components/Header'
+import MaintenanceBanner from '../../components/MaintenanceBanner'
 import ConfirmProvider from '../../components/ConfirmProvider'
 import { rememberAdminUser } from '../../components/Allow'
 import { getAdminMe } from '../../lib/api'
@@ -69,6 +70,7 @@ export default function DashboardLayout({
       <Sidebar />
 
       <div className="flex flex-col w-0 flex-1 overflow-hidden md:ml-64">
+        <MaintenanceBanner />
         <Header />
 
         <main className="flex-1 relative overflow-y-auto focus:outline-none">

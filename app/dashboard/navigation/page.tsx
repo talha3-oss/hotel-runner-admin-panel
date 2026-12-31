@@ -6,7 +6,7 @@ import {
   TrashIcon,
   Bars3Icon,
 } from '@heroicons/react/24/outline'
-import { fetchNavMenu, saveNavMenu, NavItem } from '../../../lib/api'
+import { asTeam, fetchNavMenu, saveNavMenu, NavItem } from '../../../lib/api'
 import { useConfirm } from '../../../components/ConfirmProvider'
 import Allow from '../../../components/Allow'
 
@@ -36,7 +36,7 @@ export default function NavigationPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/pages/nav-menu`, { cache: 'no-store' })
+      const res = await fetch(`${API_BASE_URL}/api/v1/pages/nav-menu`, { cache: 'no-store', headers: asTeam() })
       const result = await res.json()
       if (result.success) {
         setItems((result.items as NavItem[]).map(toraft))

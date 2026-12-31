@@ -2,12 +2,13 @@
 
 import { FormEvent, useEffect, useState } from 'react'
 import EmailDesigner from './EmailDesigner'
+import MaintenanceMode from './MaintenanceMode'
 import { useSearchParams } from 'next/navigation'
 import {
   UserIcon, ShieldCheckIcon, CheckCircleIcon, EnvelopeIcon, EyeIcon, EyeSlashIcon, KeyIcon,
   PaperAirplaneIcon, GlobeAltIcon, PhotoIcon, TrashIcon, ArrowUpTrayIcon, VideoCameraIcon,
   DocumentTextIcon, CalendarDaysIcon, ScaleIcon, IdentificationIcon, CreditCardIcon,
-  BanknotesIcon, DevicePhoneMobileIcon, MagnifyingGlassIcon,
+  BanknotesIcon, DevicePhoneMobileIcon, MagnifyingGlassIcon, WrenchScrewdriverIcon,
 } from '@heroicons/react/24/outline'
 import {
   getAdminMe, updateAdminMe,
@@ -877,14 +878,14 @@ export default function SettingsPage() {
   const [user, setUser] = useState<AdminUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const [activeTab, setActiveTab] = useState<'profile' | 'site' | 'uploads' | 'security' | 'email' | 'emails' | 'booking-policy' | 'guest-features' | 'seo' | 'cancellation' | 'passports' | 'rate-compare' | 'auth-pages' | 'partner-api' | 'payments' | 'payment-logs' | 'ratetiger' | 'ratetiger-logs'>('profile')
+  const [activeTab, setActiveTab] = useState<'profile' | 'site' | 'maintenance' | 'uploads' | 'security' | 'email' | 'emails' | 'booking-policy' | 'guest-features' | 'seo' | 'cancellation' | 'passports' | 'rate-compare' | 'auth-pages' | 'partner-api' | 'payments' | 'payment-logs' | 'ratetiger' | 'ratetiger-logs'>('profile')
 
   // The header's menu links here with ?tab=..., so Profile and Settings land
   // where they say they will instead of always opening on Profile.
   const searchParams = useSearchParams()
   useEffect(() => {
     const wanted = searchParams.get('tab')
-    const allowed = ['profile', 'site', 'uploads', 'security', 'email', 'emails', 'auth-pages', 'partner-api', 'ratetiger', 'ratetiger-logs']
+    const allowed = ['profile', 'site', 'maintenance', 'uploads', 'security', 'email', 'emails', 'auth-pages', 'partner-api', 'ratetiger', 'ratetiger-logs']
     if (wanted && allowed.includes(wanted)) {
       setActiveTab(wanted as typeof activeTab)
     }
@@ -1974,6 +1975,8 @@ export default function SettingsPage() {
   const tabs = [
     { id: 'profile' as const, name: 'Profile', icon: UserIcon },
     { id: 'site' as const, name: 'Site Settings', icon: GlobeAltIcon },
+    // Closing the website, and the page it shows while it is closed.
+    { id: 'maintenance' as const, name: 'Maintenance Mode', icon: WrenchScrewdriverIcon },
     { id: 'uploads' as const, name: 'Uploads', icon: ArrowUpTrayIcon },
     { id: 'security' as const, name: 'Security', icon: ShieldCheckIcon },
     { id: 'email' as const, name: 'Email (SMTP)', icon: EnvelopeIcon },
@@ -2582,6 +2585,7 @@ export default function SettingsPage() {
 
           {/* Email / SMTP tab */}
           {activeTab === 'emails' && <EmailDesigner />}
+          {activeTab === 'maintenance' && <MaintenanceMode />}
 
           {/* Booking Policy tab — how late a guest may ask the desk for
               something about a booking they already have. */}

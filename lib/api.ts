@@ -1,6 +1,6 @@
 import { shrinkImageFile } from './imageShrink'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
 const isLocalHost = (hostname: string) =>
   hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1'
@@ -672,7 +672,7 @@ export async function deleteAdminHomePageSection(token: string, id: string) {
 }
 
 export async function fetchPublicHomePageSections() {
-  const res = await fetch(`${API_BASE_URL}/api/v1/homepage/sections`)
+  const res = await fetch(`${API_BASE_URL}/api/v1/homepage/sections`, { headers: asTeam() })
   return res.json()
 }
 
@@ -2242,6 +2242,55 @@ export async function saveEmailSchedule(
   return res.json() as Promise<{ success: boolean; message?: string; schedule?: EmailSchedule }>
 }
 
+// ─── Maintenance mode ────────────────────────────────────────────────────────
+
+/** A section of the closed page. Which fields it has is the server's answer. */
+export type MaintenanceBlock = { type: string; on: boolean } & Record<string, string | number | boolean | undefined>
+
+export interface MaintenancePage {
+  background: string
+  image: string
+  /** How dark the picture is made, 0 to 90. */
+  shade: number
+  text: string
+  accent: string
+  blocks: MaintenanceBlock[]
+}
+
+export interface Maintenance {
+  success: boolean
+  message?: string
+  on: boolean
+  since: string | null
+  by: string | null
+  page: MaintenancePage
+  standard: MaintenancePage
+  kinds: { type: string; label: string; fields: string[]; sizes: Record<string, { min: number; max: number; usual: number }> }[]
+}
+
+async function maintenanceCall<T>(token: string, path = '', body?: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/maintenance${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    cache: 'no-store',
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  })
+  return res.json()
+}
+
+export const fetchMaintenance = (token: string) => maintenanceCall<Maintenance>(token)
+export const switchMaintenance = (token: string, on: boolean) => maintenanceCall<Maintenance>(token, '/switch', { on })
+export const saveMaintenancePage = (token: string, page: MaintenancePage) => maintenanceCall<Maintenance>(token, '/page', { page })
+/** Pictures of ours come with {{assets}} in front, for the caller to fill. */
+export const previewMaintenance = (token: string, page: MaintenancePage) =>
+  maintenanceCall<{ success: boolean; html?: string; message?: string }>(token, '/preview', { page })
+
+/** Whether the website is closed. Open to anybody, as the website asks it too. */
+export async function fetchMaintenanceState(): Promise<boolean> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/site-settings/maintenance`, { cache: 'no-store' })
+  return (await res.json())?.on === true
+}
+
 /** One sentence a booking's emails can say about paying, cancelling or a refund. */
 export interface BookingWord {
   key: string
@@ -2508,6 +2557,13 @@ export interface NavItem {
   children?: NavItem[]
 }
 
+/** Says who is asking on a route the website uses too. Those are closed to
+ *  everybody but the team while the website is in maintenance. */
+export function asTeam(): Record<string, string> {
+  const token = typeof window === 'undefined' ? null : localStorage.getItem('adminToken')
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
 /** `hotel` is a hotel id for that hotel's own menu, or empty for the site-wide
  *  one. `exact` stops a hotel with no menu falling back to the site-wide one,
  *  which this screen needs so an empty menu shows as empty rather than as a
@@ -2517,6 +2573,7 @@ export async function fetchNavMenu(_token?: string, hotel = '') {
   if (hotel) { query.set('hotel', hotel); query.set('exact', '1') }
   const res = await fetch(`${API_BASE_URL}/api/v1/pages/nav-menu?${query.toString()}`, {
     cache: 'no-store',
+    headers: asTeam(),
   })
   return res.json()
 }
