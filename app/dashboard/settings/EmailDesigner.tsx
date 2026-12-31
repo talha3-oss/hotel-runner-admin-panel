@@ -80,13 +80,36 @@ const PICTURE_FIELDS = new Set(['logo'])
  *  it is the server's figure, repeated here so the slider starts where the
  *  picture already is instead of jumping the first time it is touched. The
  *  range is NUMBER_FIELDS in the backend's emailTemplate.service, and the
- *  two have to agree: a figure outside it is brought back inside on save. */
-const NUMBER_FIELDS: Record<string, { min: number; max: number; step: number; fallback: number; hint: string }> = {
+ *  two have to agree: a figure outside it is brought back inside on save.
+ *  `follows` names the field whose size is used while this one is unset,
+ *  and `needs` the field without which there is nothing to size. */
+interface NumberField {
+  min: number
+  max: number
+  step: number
+  fallback: number
+  follows?: keyof EmailBlock
+  needs?: keyof EmailBlock
+  hint: string
+}
+
+const NUMBER_FIELDS: Record<string, NumberField> = {
   logoHeight: {
-    min: 16, max: 160, step: 2, fallback: 44,
-    hint: 'How tall the logo is printed at the top of the email. The width follows the picture\u2019s own shape.',
+    min: 16, max: 160, step: 2, fallback: 44, needs: 'logo',
+    hint: 'How tall the logo is printed at the top of the email on a computer. The width follows the picture\u2019s own shape.',
+  },
+  logoHeightMobile: {
+    min: 16, max: 160, step: 2, fallback: 44, needs: 'logo', follows: 'logoHeight',
+    hint: 'How tall the logo is on a phone. Until you move this, it is the same as on a computer.',
   },
 }
+
+/** The size a slider stands at: its own, or the one it follows, or the
+ *  server's. */
+const numberOf = (block: EmailBlock, field: string, num: NumberField) =>
+  Number(block[field as keyof EmailBlock]) ||
+  (num.follows && Number(block[num.follows])) ||
+  num.fallback
 
 const FIELD_LABEL: Record<string, string> = {
   title: 'Title',
@@ -95,7 +118,8 @@ const FIELD_LABEL: Record<string, string> = {
   heading: 'Heading',
   image: 'Picture (full address)',
   logo: 'Logo picture',
-  logoHeight: 'Logo size',
+  logoHeight: 'Logo size on desktop',
+  logoHeightMobile: 'Logo size on mobile',
   label: 'Button label',
   url: 'Where it goes',
   // The hotel's notice is one email with three occasions, so it carries
@@ -816,15 +840,15 @@ export default function EmailDesigner() {
                         // A size with nothing to size. The slider appears the
                         // moment a picture is chosen, and until then there is
                         // a title being printed as text instead.
-                        if (field === 'logoHeight' && !b.logo) return null
                         const num = NUMBER_FIELDS[field]
+                        if (num?.needs && !b[num.needs]) return null
                         return (
                         <div key={field}>
                           <label className="mb-1 block text-xs font-medium text-gray-600">
                             {FIELD_LABEL[field] || field}
                             {num && (
                               <span className="ml-1 font-mono font-normal text-gray-400">
-                                {Number(b[field as keyof EmailBlock]) || num.fallback}px
+                                {numberOf(b, field, num)}px
                               </span>
                             )}
                           </label>
@@ -836,7 +860,7 @@ export default function EmailDesigner() {
                                   min={num.min}
                                   max={num.max}
                                   step={num.step}
-                                  value={Number(b[field as keyof EmailBlock]) || num.fallback}
+                                  value={numberOf(b, field, num)}
                                   onChange={(e) => setField(i, field, Number(e.target.value))}
                                   className="h-1.5 flex-1 cursor-pointer accent-primary-600"
                                 />

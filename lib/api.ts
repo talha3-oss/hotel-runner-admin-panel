@@ -2111,6 +2111,8 @@ export interface EmailBlock {
    *  email was always drawn at, which is the server's and differs between
    *  the invoice layout and the plainer one. */
   logoHeight?: number
+  /** The same on a phone. Unset means it follows `logoHeight`. */
+  logoHeightMobile?: number
   text?: string
   heading?: string
   image?: string
