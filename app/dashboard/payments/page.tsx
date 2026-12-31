@@ -247,6 +247,7 @@ export default function PaymentsPage() {
           >
             <option value="">All Methods</option>
             <option value="now">Pay Now</option>
+            <option value="early">Flexible, paid when booked</option>
             <option value="hold">Card pre-authorised</option>
             <option value="later">Pay later</option>
             <option value="partial">Part paid</option>

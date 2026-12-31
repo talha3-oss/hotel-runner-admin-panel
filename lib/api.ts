@@ -1837,9 +1837,9 @@ export interface BookingRecord {
   subtotal: number
   discount: number
   total: number
-  /** "now", "hotel", "later", "hold", or "partial" when the booking holds
-   *  both Pay Now rooms and Flexible ones. Worked out by the server from the
-   *  rate plans and the date, never chosen. */
+  /** "now", "hotel", "later", "hold", "early" when the guest paid for a
+   *  Flexible stay when booking it, or "partial" when the booking holds both
+   *  Pay Now rooms and Flexible ones. The server decides it. */
   paymentMethod: string
   /** The same, in words. Written by the server so every screen, email and
    *  invoice says one thing. */
