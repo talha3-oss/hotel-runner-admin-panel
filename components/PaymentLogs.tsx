@@ -40,12 +40,37 @@ interface Row {
 
 // What each one was for, in words rather than in the name the code uses.
 const WHAT: Record<string, string> = {
+  attempt: 'Card payment',
   session: 'Opened a payment',
   'test-connection': 'Tested the connection',
   verify: 'Checked a payment',
   capture: 'Took a held amount',
   reverse: 'Released a hold',
   refund: 'Refunded',
+  search: 'Asked the bank for its list',
+}
+
+/** One exchange as plain text, to be pasted into an email to the bank. The
+ *  time is UTC because that is the clock their own records are kept in. */
+function forTheBank(row: Row, request: unknown, response: unknown) {
+  type Coded = { clientReferenceInformation?: { code?: string } }
+  const asked = (request as { body?: Coded & { data?: Coded } } | null)?.body
+  const code = [response as Coded | null, asked?.data, asked].map(part => part?.clientReferenceInformation?.code).find(Boolean)
+  const lines: [string, string | null | undefined][] = [
+    ['Time (UTC)', new Date(row.createdAt).toISOString()],
+    ['Environment', row.environment],
+    ['Booking', row.bookingRef],
+    ['Merchant reference', code],
+    ['Transaction ID', row.reference],
+    ['Amount', row.amount != null ? `${row.currency || ''} ${row.amount}`.trim() : null],
+    ['Result', row.ok ? 'Accepted' : 'Refused'],
+    ['Reason', [row.outcome, row.note].filter(Boolean).join(' - ')],
+  ]
+  return [
+    ...lines.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`),
+    '', 'REQUEST', JSON.stringify(request ?? null, null, 2),
+    '', 'RESPONSE', JSON.stringify(response ?? null, null, 2),
+  ].join('\n')
 }
 
 function when(iso: string) {
@@ -69,7 +94,9 @@ function Body({ label, value }: { label: string; value: unknown }) {
   )
 }
 
-function Detail({ id, token }: { id: string; token: string }) {
+function Detail({ row, token }: { row: Row; token: string }) {
+  const { id } = row
+  const [copied, setCopied] = useState('')
   const [state, setState] = useState<{ loading: boolean; request?: unknown; response?: unknown; error?: string }>({ loading: true })
 
   useEffect(() => {
@@ -90,11 +117,28 @@ function Detail({ id, token }: { id: string; token: string }) {
   if (state.loading) return <p className="px-3 py-3 text-xs text-gray-400">Loading…</p>
   if (state.error) return <p className="px-3 py-3 text-xs text-red-600">{state.error}</p>
 
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(forTheBank(row, state.request, state.response))
+      setCopied('Copied. Paste it into your email to the bank.')
+    } catch {
+      setCopied('Your browser did not allow copying. Select the text below instead.')
+    }
+  }
+
   return (
     <div className="space-y-3 px-3 py-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={copy}
+          className="h-8 rounded-lg border border-gray-300 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50">
+          Copy for the bank
+        </button>
+        {copied && <span className="text-[11px] text-gray-600">{copied}</span>}
+      </div>
       <p className="text-[11px] text-gray-500">
         Anything that could stand in for a card — the payment token, the session — is
         removed before the row is written, so it is not missing here by accident.
+        {row.action === 'attempt' && ' The guest types the card into the bank’s own form, so it goes straight to them: what we sent is the request that opened that form, and the answer is the bank’s own record of the payment.'}
       </p>
       <Body label="What we sent" value={state.request} />
       <Body label="What the bank answered" value={state.response} />
@@ -140,8 +184,10 @@ export default function PaymentLogs() {
       <div>
         <h3 className="text-sm font-semibold text-gray-900">Payment log</h3>
         <p className="mt-1 text-xs text-gray-500">
-          Every call made to the bank and every answer that came back, kept for
-          roughly a year because a payment dispute arrives months after the stay.
+          Every card payment, refused ones included, with what was sent to the bank
+          and what it answered, kept for roughly a year because a payment dispute
+          arrives months after the stay. A new attempt can take the bank a minute
+          or two to list: press Refresh.
           A row marked <strong>test</strong> is from the sandbox and is not
           anybody&rsquo;s money. No card number and no payment token is stored — the
           card never reaches this server, and the token that stands in for it is
@@ -152,7 +198,7 @@ export default function PaymentLogs() {
       <div className="flex flex-wrap items-center gap-2">
         <select value={action} onChange={e => setAction(e.target.value)}
           className="h-9 rounded-lg border border-gray-300 px-2 text-sm">
-          <option value="">Everything</option>
+          <option value="">All payments</option>
           {Object.entries(WHAT).map(([key, label]) => (
             <option key={key} value={key}>{label}</option>
           ))}
@@ -239,7 +285,7 @@ export default function PaymentLogs() {
                 {open === row.id && (
                   <tr>
                     <td colSpan={6} className="bg-gray-50 p-0">
-                      <Detail id={row.id} token={token} />
+                      <Detail row={row} token={token} />
                     </td>
                   </tr>
                 )}
