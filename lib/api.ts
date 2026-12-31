@@ -2242,10 +2242,10 @@ export async function saveEmailSchedule(
   return res.json() as Promise<{ success: boolean; message?: string; schedule?: EmailSchedule }>
 }
 
-/** One sentence a booking's Payment or Cancellation line can say. */
+/** One sentence a booking's emails can say about paying, cancelling or a refund. */
 export interface BookingWord {
   key: string
-  group: 'payment' | 'cancellation'
+  group: 'payment' | 'cancellation' | 'refund'
   /** Which bookings get it. */
   when: string
   /** The values it may use, written {{like_this}}. */

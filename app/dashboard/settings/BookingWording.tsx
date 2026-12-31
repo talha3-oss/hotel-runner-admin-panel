@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchBookingWords, saveBookingWords, type BookingWord } from '../../../lib/api'
 import Allow, { useCan } from '../../../components/Allow'
 
-// The Payment and Cancellation lines of the booking emails.
+// The Payment and Cancellation lines of the booking emails, and the paragraph
+// about the money in the one sent when a booking is cancelled.
 //
 // Which sentence a booking gets is worked out by the server from the booking.
 // What each one says is typed here, and a sentence left blank goes back to the
@@ -15,6 +16,10 @@ const GROUPS = [
   {
     id: 'cancellation', title: 'Cancellation',
     about: 'The Cancellation line, in the emails. A booking of Pay Now rooms only uses the text written under Rate Plans.',
+  },
+  {
+    id: 'refund', title: 'Refund',
+    about: 'The paragraph about the guest’s money, in the email sent when a booking is cancelled. The system never sends a refund itself; your team does.',
   },
 ] as const
 
@@ -82,12 +87,12 @@ export default function BookingWording() {
       <div>
         <h3 className="text-lg font-medium text-gray-900">Booking wording</h3>
         <p className="mt-1 text-sm text-gray-500">
-          What a booking’s Payment and Cancellation lines say. The system picks the line that fits
+          What a booking’s Payment, Cancellation and refund text says. The system picks the text that fits
           the booking; you choose the words. Leave one blank to go back to the standard text.
         </p>
       </div>
 
-      {GROUPS.map((group) => (
+      {GROUPS.filter((group) => words.some((w) => w.group === group.id)).map((group) => (
         <section key={group.id}>
           <h4 className="text-sm font-semibold text-gray-900">{group.title}</h4>
           <p className="mt-0.5 text-xs text-gray-500">{group.about}</p>
