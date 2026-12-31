@@ -30,6 +30,7 @@ const RichTextEditor = dynamic(() => import('../../../components/RichTextEditor'
 import { useConfirm } from '../../../components/ConfirmProvider'
 import { decodeEscapedHtml } from '../../../lib/richText'
 import Allow from '../../../components/Allow'
+import BookingWording from './BookingWording'
 
 // The emails the site sends, as the admin arranges them.
 //
@@ -472,10 +473,10 @@ export default function EmailDesigner() {
   const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null)
   const [previewing, setPreviewing] = useState(false)
 
-  // The two halves of this screen. The emails themselves, and who has asked
-  // not to receive the timed ones -- two different jobs, so two sub-tabs
-  // rather than one of them tucked under the other.
-  const [view, setView] = useState<'emails' | 'optouts'>('emails')
+  // The parts of this screen: the emails themselves, what a booking's Payment
+  // and Cancellation lines say in them, and who has asked not to receive the
+  // timed ones. Different jobs, so a sub-tab each.
+  const [view, setView] = useState<'emails' | 'wording' | 'optouts'>('emails')
 
   // Held here rather than inside the table, because the count is on the tab
   // and the tab is drawn whichever half is showing.
@@ -649,10 +650,11 @@ export default function EmailDesigner() {
 
   return (
     <div className="space-y-6">
-      {/* ── The two halves ── */}
+      {/* ── The parts ── */}
       <div className="flex gap-1 border-b border-gray-200">
         {([
           ['emails', 'Emails', emails.length],
+          ['wording', 'Booking wording', null],
           ['optouts', 'Unsubscribed', optOutsLoading ? null : optOuts.length],
         ] as const).map(([id, name, count]) => (
           <button
@@ -678,6 +680,8 @@ export default function EmailDesigner() {
 
       {view === 'optouts' ? (
         <OptOutTable rows={optOuts} loading={optOutsLoading} onPutBack={putBack} />
+      ) : view === 'wording' ? (
+        <BookingWording />
       ) : (
         <>
       <div>

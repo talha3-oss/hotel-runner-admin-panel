@@ -2242,6 +2242,46 @@ export async function saveEmailSchedule(
   return res.json() as Promise<{ success: boolean; message?: string; schedule?: EmailSchedule }>
 }
 
+/** One sentence a booking's Payment or Cancellation line can say. */
+export interface BookingWord {
+  key: string
+  group: 'payment' | 'cancellation'
+  /** Which bookings get it. */
+  when: string
+  /** The values it may use, written {{like_this}}. */
+  tokens: string[]
+  /** The sentence it came with. */
+  standard: string
+  /** What it says now. */
+  text: string
+}
+
+type BookingWordsAnswer = {
+  success: boolean
+  words?: BookingWord[]
+  /** Example values, to show a sentence filled in. */
+  sample?: Record<string, string>
+  message?: string
+}
+
+export async function fetchBookingWords(token: string) {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/email-wording`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  return res.json() as Promise<BookingWordsAnswer>
+}
+
+/** All of them at once, by key. One left blank goes back to its standard. */
+export async function saveBookingWords(token: string, words: Record<string, string>) {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/settings/email-wording`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ words }),
+  })
+  return res.json() as Promise<BookingWordsAnswer>
+}
+
 /** Who has unsubscribed. The owner asked to be able to see this, so that a
  *  guest who opted out is not written to again by hand either. */
 export async function fetchEmailOptOuts(token: string) {
