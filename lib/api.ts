@@ -2250,7 +2250,9 @@ export type MaintenanceBlock = { type: string; on: boolean } & Record<string, st
 export interface MaintenancePage {
   background: string
   image: string
-  /** How dark the picture is made, 0 to 90. */
+  /** Plays over the picture. */
+  video: string
+  /** How dark the two are made, 0 to 90. */
   shade: number
   text: string
   accent: string

@@ -10,6 +10,7 @@ import {
 import { useCan } from '../../../components/Allow'
 import { useConfirm } from '../../../components/ConfirmProvider'
 import ImageField from '../../../components/ImageField'
+import MediaBox from '../../../components/MediaBox'
 import { tellMaintenance } from '../../../components/MaintenanceBanner'
 
 // Closing the website, and what visitors see while it is closed.
@@ -262,10 +263,15 @@ export default function MaintenanceMode() {
           {colour('text', 'Text colour')}
           {colour('accent', 'Button and line colour')}
         </div>
-        <ImageField label="Background picture" value={page.image} onChange={(image) => change({ image })} />
-        {page.image && (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <MediaBox label="Background picture" value={page.image} onChange={(image) => change({ image })}
+                    hint="Shows until the video plays, or by itself if there is no video." />
+          <MediaBox kind="video" label="Background video" value={page.video || ''} onChange={(video) => change({ video })}
+                    hint="Plays without sound, again and again. MP4 works on every phone. Keep it small: visitors download it." />
+        </div>
+        {(page.image || page.video) && (
           <label className="block text-xs font-medium text-gray-600">
-            Darken the picture <span className="font-mono text-gray-400">{page.shade}%</span>
+            Darken the background <span className="font-mono text-gray-400">{page.shade}%</span>
             <input type="range" min={0} max={90} value={page.shade} onChange={(e) => change({ shade: Number(e.target.value) })}
                    className="mt-1 h-1.5 w-full cursor-pointer accent-primary-600" />
           </label>
@@ -354,7 +360,10 @@ export default function MaintenanceMode() {
                 <XMarkIcon className="h-5 w-5" />
               </button>
             </div>
-            <iframe title="Maintenance page preview" sandbox="" srcDoc={preview} className="w-full flex-1 border-0" />
+            {/* Scripts, because without them a browser will not start a video by
+                itself either. It still has no origin, so it can reach nothing
+                of this panel's. */}
+            <iframe title="Maintenance page preview" sandbox="allow-scripts" srcDoc={preview} className="w-full flex-1 border-0" />
           </div>
         </div>
       )}
